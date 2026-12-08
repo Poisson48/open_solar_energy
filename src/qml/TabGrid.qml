@@ -27,7 +27,7 @@ OseTabPage {
         const loc = Projects.currentProject.location || {}
         const form = Projects.currentProject.formState || {}
         const site = Projects.currentProject.siteSurvey || {}
-        const energyMode = form.energyMode || "fast"
+        const energyMode = form.energyMode || "study"
         result = SolarMath.gridSystemAnnual({
             lat: loc.lat || 43.6,
             weatherData: weather,

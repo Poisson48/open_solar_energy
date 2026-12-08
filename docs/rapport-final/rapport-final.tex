@@ -1,0 +1,1071 @@
+% ===========================================================================
+%  RAPPORT FINAL D'ÉTUDE PHOTOVOLTAÏQUE
+%  Open Solar Energy — document remis au client
+%
+%  Compilation :
+%      docs/latex/build.sh docs/rapport-final/rapport-final.tex
+%  Données :
+%      donnees.tex          (généré : scripts/generate_report_tex.py)
+%      donnees-exemple.tex  (jeu de démonstration embarqué)
+% ===========================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{ose-report}
+
+% --- données du projet (générées depuis l'application) --------------------
+\IfFileExists{donnees.tex}{\input{donnees.tex}}{\input{donnees-exemple.tex}}
+
+% --- métadonnées du document ----------------------------------------------
+\renewcommand{\OseDocTitle}{Rapport final d'étude photovoltaïque}
+\renewcommand{\OseDocAuthor}{Open Solar Energy}
+\renewcommand{\OseDocSubject}{Étude de dimensionnement, de production et de rentabilité}
+\renewcommand{\OseDocHeader}{Rapport d'étude photovoltaïque — \Dclient}
+\renewcommand{\OseDocFooter}{Open Solar Energy — Rapport \Dref}
+\renewcommand{\OseDocRef}{\Dref}
+\renewcommand{\OseConfidential}{Document confidentiel}
+\hypersetup{pdftitle={Rapport final d'étude photovoltaïque — \Dclient},
+  pdfauthor={Open Solar Energy}, pdfsubject={Étude photovoltaïque}}
+
+\begin{document}
+
+% ===========================================================================
+% COUVERTURE
+% ===========================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+  % bandeau supérieur
+  \fill[oseGreen] (current page.north west) rectangle
+    ([yshift=-7.6cm]current page.north east);
+  \fill[oseAmber] ([yshift=-7.6cm]current page.north west) rectangle
+    ([yshift=-7.9cm]current page.north east);
+  \fill[oseGreenLight] ([yshift=-7.9cm]current page.north west) rectangle
+    ([yshift=-9.0cm]current page.north east);
+  % marque
+  \begin{scope}[shift={([xshift=2.05cm,yshift=-1.9cm]current page.north west)}]
+    \fill[oseAmber] (0,0) circle (0.55);
+    \foreach \a in {0,45,...,315} {
+      \draw[white, line width=1.1pt] (\a:0.75) -- (\a:1.02);
+    }
+    \fill[white] (-1.45,-0.28) rectangle (0.45,0.42);
+    \foreach \x in {-1.28,-0.88,-0.48,0.12} {
+      \draw[oseGreen, line width=0.5pt] (\x,-0.28) -- (\x,0.42);
+    }
+    \foreach \y in {-0.08,0.12} {
+      \draw[oseGreen, line width=0.5pt] (-1.45,\y) -- (0.45,\y);
+    }
+  \end{scope}
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\bfseries\fontsize{27}{31}\selectfont,
+        text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-2.55cm]current page.north west)
+    {Rapport final\\[1pt] d'étude photovoltaïque};
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\large, text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-4.95cm]current page.north west)
+    {Dimensionnement, production attendue et rentabilité};
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\bfseries,
+        text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-5.55cm]current page.north west)
+    {Étude \Dref\ \textperiodcentered\ \Ddate};
+\end{tikzpicture}
+
+\vspace*{9.6cm}
+\begin{minipage}[t]{0.56\linewidth}
+  {\sffamily\footnotesize\color{oseMuted}DESTINATAIRE}\\[3pt]
+  {\sffamily\Large\bfseries\color{oseText}\Dclient}\\[2pt]
+  {\small\color{oseMuted}\Dsite}
+  \ifdefempty{\DclientAddress}{}{\\[-2pt]{\small\color{oseMuted}\DclientAddress}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.40\linewidth}
+  {\sffamily\footnotesize\color{oseMuted}INSTALLATEUR}\\[3pt]
+  {\sffamily\bfseries\color{oseText}\Dvendor}\\[1pt]
+  {\small\color{oseMuted}SIRET \DvendorSiret}\\
+  {\small\color{oseMuted}Qualification RGE \DvendorRge}
+\end{minipage}
+
+\vspace{0.9cm}
+{\color{oseLine}\rule{\linewidth}{0.6pt}}
+
+\vspace{0.35cm}
+\begin{minipage}[t]{0.32\linewidth}
+  {\sffamily\footnotesize\color{oseMuted}SYSTÈME}\\[3pt]
+  {\sffamily\bfseries\color{oseGreen}\Dppeak~\kWc}\\
+  {\small\color{oseMuted}\Dinstall}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.32\linewidth}
+  {\sffamily\footnotesize\color{oseMuted}PRODUCTION ESTIMÉE}\\[3pt]
+  {\sffamily\bfseries\color{oseGreen}\DEgrid~\kWh/an}\\
+  {\small\color{oseMuted}\Dspecific~\kWh/\kWc/an}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.32\linewidth}
+  {\sffamily\footnotesize\color{oseMuted}RETOUR ACTUALISÉ}\\[3pt]
+  {\sffamily\bfseries\color{oseGreen}\Dpayback}\\
+  {\small\color{oseMuted}VAN 25 ans : \Dnpv}
+\end{minipage}
+
+\vfill
+{\sffamily\scriptsize\color{oseMuted}
+  Document établi avec Open Solar Energy (\Ddate) — version \Dversion.
+  \OseConfidential.\par
+  Les résultats sont des estimations fondées sur les hypothèses du présent
+  rapport ; ils ne constituent pas une garantie de production. Le devis et les
+  conditions générales de vente joints font foi pour les engagements
+  contractuels.}
+\end{titlepage}
+
+% ===========================================================================
+% L'ESSENTIEL DE L'ÉTUDE
+% ===========================================================================
+\section*{L'essentiel de l'étude}
+\addcontentsline{toc}{section}{L'essentiel de l'étude}
+
+\ifnum\DflagStale=1
+\begin{osealert}[Points de vigilance — configuration à resynchroniser]
+\small \DstaleMsg
+\end{osealert}
+\fi
+
+Ce rapport présente l'étude technique et économique d'une installation
+photovoltaïque de \textbf{\Dppeak~\kWc} sur le site de \Dsite, pour le compte de
+\Dclient. L'étude s'appuie sur les données météo du site, le profil de
+consommation renseigné et les équipements retenus. Tous les calculs sont
+reproductibles avec l'application Open Solar Energy.
+
+\vspace{0.4em}
+\osekpi{Puissance installée}{\Dppeak~\kWc}
+\osekpi{Production annuelle}{\DEgrid~\kWh}
+\osekpi{Productible spécifique}{\Dspecific~\kWh/\kWc}
+\osekpisep
+\osekpi{Taux d'autoconsommation}{\DautoconsoRate}
+\osekpi{Économies annuelles}{\Dsavings}
+\osekpi{Retour sur investissement}{\Dpayback}
+\osekpisep
+\osekpi{Performance Ratio}{\Dpr}
+\osekpi{Coût de revient (LCOE)}{\Dlcoe}
+\osekpi{CO\textsubscript{2} évité}{\DcoEmis~kg/an}
+\osekpisep
+
+\begin{osebox}[Avis de l'étude]
+\small
+\ifnum\DflagOffgrid=1
+L'installation autonome projetée produit environ \textbf{\DEgrid~\kWh par an},
+soit \Dspecific~\kWh par kWc installé. Elle couvre \Dcoverage{} des besoins
+électriques du site, avec une autonomie estimée à \DoffgridAutonomy{} et un
+déficit résiduel de \DoffgridDeficit. Le stockage retenu est de
+\DoffgridBattUsable{} utiles (\DoffgridBattGross{} bruts), pour une durée de vie
+estimée de \DoffgridBattLife. L'investissement s'élève à \DsystemCost{} HT, dont
+\DoffgridCostPv{} pour le champ photovoltaïque et \DoffgridCostBatt{} pour le
+stockage, soit \DcostPerKwc{}/kWc installé.
+\else
+\ifnum\DflagSavings=1
+L'installation projetée produit environ \textbf{\DEgrid~\kWh par an}, soit
+\Dspecific~\kWh par kWc installé. La part autoconsommée est estimée à
+\Dautoconso~\kWh/an (\DautoconsoRate{} de la production), couvrant
+\Dcoverage{} des besoins électriques du site. Le solde est injecté sur le
+réseau. Les économies annuelles de première année sont estimées à
+\textbf{\Dsavings}, pour un investissement de \DsystemCost{} HT
+(\DnetCost{} net après aide estimée), soit un retour sur investissement
+actualisé de \textbf{\Dpayback}. La VAN du projet sur 25 ans est de \Dnpv{} et
+le coût de revient de l'énergie (LCOE) de \Dlcoe.
+\else
+L'installation projetée produit environ \textbf{\DEgrid~\kWh par an}.
+L'évaluation économique n'a pas pu être finalisée (données de consommation ou
+de valorisation manquantes) : compléter la facture d'électricité puis relancer
+le calcul.
+\fi
+\fi
+
+\vspace{0.3em}
+\textbf{Recommandation.} Le projet est \ifnum\DflagOffgrid=1
+techniquement cohérent pour une installation autonome : valider l'autonomie
+hivernale, la durée de vie et le coût de remplacement de la batterie, ainsi que
+le dimensionnement du champ pour les mois les plus défavorables%
+\else\ifnum\DflagSavings=1
+techniquement cohérent et économiquement pertinent pour le site étudié%
+\else techniquement cohérent\fi\fi. Avant engagement, valider les trois points
+suivants : (1) la visite technique et l'état de la toiture ou de la structure
+d'accueil ; (2) les démarches administratives (déclaration préalable,
+raccordement au réseau) ; (3) la cohérence entre le devis signé et la
+configuration calculée dans la présente étude.
+\end{osebox}
+
+\subsection*{Ce qu'il faut retenir}
+\begin{itemize}
+  \item Une production annuelle estimée à \textbf{\DEgrid~\kWh}, soit
+        \Dspecific~\kWh/\kWc/an, pour une puissance de \Dppeak~\kWc.
+  \ifnum\DflagOffgrid=1
+  \item \Dautoconso~\kWh autoconsommés par an, \Dinjected~\kWh de surplus non
+        valorisé (installation sans réseau), pour une couverture de
+        \Dcoverage{} des besoins.
+  \item Un investissement de \DsystemCost{} HT, ramené à
+        \DcostPerKwc{}/kWc installé, avec une autonomie de \DoffgridAutonomy.
+  \else
+  \item \Dautoconso~\kWh autoconsommés par an (\DautoconsoRate) et
+        \Dinjected~\kWh injectés sur le réseau.
+  \item Un investissement de \DsystemCost{} HT, ramené à
+        \DcostPerKwc~\texteuro{}/kWc avant aide, avec un retour actualisé de
+        \Dpayback.
+  \fi
+  \item Une production qui évite environ \DcoEmis~kg de CO\textsubscript{2} par an.
+\end{itemize}
+
+\ifnum\DflagQuote=1
+\subsection*{Conditions de vente}
+Le devis joint vaut \textbf{30 jours}. Le client bénéficie d'un délai de
+rétractation de 14 jours pour tout contrat conclu hors établissement. Les
+modalités de prix, de paiement, de délais, de garanties, d'assurance et de
+médiation sont détaillées dans les \textbf{conditions générales de vente (CGV)}
+jointes au devis ; elles prévalent pour les engagements contractuels. Le
+présent rapport est un document d'aide à la décision : il ne se substitue pas
+au devis signé.
+\fi
+
+\vfill
+\oseSeparator
+{\sffamily\footnotesize\color{oseMuted}
+  Rapport établi le \Ddate\ — référence \Dref\ — version \Dversion.
+  Open Solar Energy (\DsourceMetier).}
+
+\newpage
+
+% ===========================================================================
+% SOMMAIRE
+% ===========================================================================
+\tableofcontents
+
+\newpage
+
+% ===========================================================================
+\section{Contexte et objectifs}
+% ===========================================================================
+
+\subsection{Le site et le demandeur}
+L'étude porte sur le site de \textbf{\Dsite}%
+\ifdefempty{\Dlat}{}{, situé par \Dlat\textdegree{} de latitude nord et
+\Dlon\textdegree{} de longitude est\ifdefempty{\Dalt}{}{, à \Dalt~m
+d'altitude}}. Elle est établie pour le compte de \Dclient. Le système retenu est de type : \textbf{\Dinstall}. Le présent document constitue le rapport final de
+l'étude : il synthétise les hypothèses, les résultats de simulation et
+l'analyse économique afin d'éclairer la décision d'investissement.
+
+\subsection{Objectifs de l'étude}
+\begin{itemize}
+  \item Évaluer la ressource solaire disponible sur le site et son aptitude à
+        la production photovoltaïque.
+  \item Dimensionner une installation adaptée au profil de consommation et aux
+        contraintes du site (surface disponible, orientation, masques).
+  \item Estimer la production annuelle et mensuelle attendue, ainsi que les
+        indicateurs de performance (PR, productible spécifique).
+  \item Établir le bilan économique : investissement, aides, économies,
+        retour sur investissement, valeur actualisée nette et coût de revient.
+  \item Identifier les risques, les limites de l'étude et les démarches à
+        accomplir avant la mise en œuvre.
+\end{itemize}
+
+\subsection{Périmètre, hypothèses et limites}
+Cette étude est une évaluation \textbf{prévisionnelle}. Elle repose sur des
+données météorologiques de référence, un profil de consommation déclaré et des
+hypothèses de coûts et de prix de l'énergie. Les résultats ne constituent pas
+une garantie de production ni un engagement de performance : la production réelle
+dépendra de l'ensoleillement effectif, de l'état des équipements, de
+l'environnement du site (végétation, constructions) et des conditions
+d'exploitation. Le devis commercial et les conditions générales de vente joints
+font foi pour les engagements contractuels.
+
+\newpage
+% ===========================================================================
+\section{Le site et la ressource solaire}
+% ===========================================================================
+
+\subsection{Localisation et orientation}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{oseMuted}}p{4.2cm}X@{}}
+\toprule
+Site & \Dsite \\
+\ifdefempty{\Dlat}{}{Coordonnées & \Dlat\textdegree{} N — \Dlon\textdegree{} E \\
+Altitude & \Dalt~m \\}
+Orientation & Azimut \Dazimuth\textdegree{} (\Dorientation), inclinaison
+  \Dtilt\textdegree \\
+Type d'installation & \Dinstall \\
+Source météo & \DsourceMetier \\
+Ombrage du site & \DshadePct{} de pertes optiques estimées \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Données météorologiques}
+\ifnum\DflagWeather=1
+Le tableau ci-dessous présente, pour un mois moyen, l'irradiation globale
+horizontale (GHI), l'irradiation diffuse horizontale (DHI) et la température
+ambiante moyenne. L'irradiation annuelle horizontale retenue pour le site est de
+\DghiAnnual~\kWhm{}.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Mois} & \oseTh{GHI (kWh/m\textsuperscript{2})} &
+\oseTh{DHI (kWh/m\textsuperscript{2})} & \oseTh{T\textsubscript{amb} (°C)} \\
+\midrule
+\rowcolors{1}{white}{oseGreen!3}
+\DweatherRows
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{Valeurs mensuelles moyennes ; les calculs utilisent la série horaire
+complète lorsque le mode « étude » est activé.}}
+\else
+Les données météorologiques détaillées ne sont pas disponibles pour ce projet.
+\fi
+
+\subsection{Masques et ombrage}
+Le site présente un ombrage estimé à \textbf{\DshadePct} de pertes sur le
+rayonnement direct, pris en compte dans la simulation. Les pertes d'ombrage
+dépendent de la course du soleil, de la topographie et des obstacles proches
+(bâtiments, arbres, relief). Toute modification de l'environnement (croissance
+de la végétation, construction voisine, ajout d'équipements) est susceptible de
+modifier la production réelle. Une visite technique sur site est recommandée
+pour confirmer ces hypothèses avant la pose.
+
+\ifnum\DflagPvgis=1
+\subsection{Contrôle croisé avec PVGIS}
+Le productible a été contrôlé avec le service PVGIS du Centre commun de
+recherche de la Commission européenne (base \DpvgisSource, période
+\DpvgisYears). À configuration comparable, PVGIS estime la production à
+\DpvgisEy~\kWh/an contre \DEgrid~\kWh/an pour la simulation détaillée de la
+présente étude, soit un écart de \DpvgisDeviation.
+\ifnum\DflagPvgisGap=1
+Cet écart est important : il indique que la requête PVGIS enregistrée ne
+correspond probablement plus exactement à la configuration retenue (orientation,
+inclinaison ou ombrage). Il est recommandé de réactualiser le contrôle PVGIS
+avant diffusion du rapport ; les résultats de la simulation détaillée restent la
+référence de l'étude.
+\else
+Cet écart s'explique par les différences de modèle d'ombrage, de pertes et de
+profil horaire ; il reste dans l'ordre de grandeur attendu.
+\fi
+Le détail figure en annexe.
+
+\fi
+% ===========================================================================
+\section{La consommation électrique}
+% ===========================================================================
+
+\subsection{Profil de consommation}
+\ifnum\DflagOffgrid=1
+La consommation annuelle de référence du site est de \textbf{\DannualLoad~\kWh}.
+Le dimensionnement autonome a été optimisé pour couvrir cette consommation toute
+l'année, en tenant compte du profil journalier et du stockage nécessaire pour les
+périodes sans production.
+\else
+La consommation annuelle de référence est de \textbf{\DannualLoad~\kWh}, pour
+une facture annuelle estimée à \DannualBill{} (prix moyen de l'électricité
+retenu : \DpriceKwh~\texteuro{}/kWh). Le dimensionnement a été optimisé pour
+maximiser la valeur de l'autoconsommation dans les limites du profil de charge
+et de la surface disponible.
+\fi
+
+\ifnum\DflagConsumption=1
+\begin{center}\small
+\begin{tabularx}{0.62\linewidth}{@{}l>{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Mois} & \oseTh{Consommation (kWh)} \\
+\midrule
+\DconsRows
+\bottomrule
+\end{tabularx}
+\end{center}
+\fi
+
+\subsection{Autoconsommation et couverture des besoins}
+\ifnum\DflagOffgrid=1
+Sur la production annuelle de \DEgrid~\kWh, environ \textbf{\Dautoconso~\kWh}
+sont autoconsommés (\DautoconsoRate{} de la production) et \Dinjected~\kWh
+constituent un surplus non valorisé, faute de réseau d'injection. La couverture
+des besoins du site atteint \Dcoverage{}, avec une autonomie estimée à
+\DoffgridAutonomy{} et un déficit résiduel de \DoffgridDeficit. Ces valeurs
+dépendent du profil de consommation, de la capacité de stockage et de
+l'ensoleillement effectif.
+\else
+Sur la production annuelle de \DEgrid~\kWh, la simulation estime que
+\textbf{\Dautoconso~\kWh} seront autoconsommés (\DautoconsoRate{} de la
+production, soit \Dcoverage{} des besoins du site) et \Dinjected~\kWh injectés
+sur le réseau. Ces valeurs conditionnent les économies annuelles : elles
+supposent que les usages électriques du logement (ou du site) restent
+compatibles avec les heures de production, et qu'aucun changement majeur
+d'usage n'intervient.
+\fi
+
+\begin{osebox}[Adapter ses usages à la production]
+\small
+Pour maximiser l'autoconsommation, il est recommandé de programmer les usages
+déplaçables (lave-linge, lave-vaisselle, chauffe-eau, recharge de véhicule
+électrique) aux heures ensoleillées. Un pilotage par domotique ou par
+l'onduleur peut augmenter sensiblement la part autoconsommée, sans modifier la
+puissance installée.
+\end{osebox}
+
+% ===========================================================================
+\section{La solution technique retenue}
+% ===========================================================================
+
+\subsection{Caractéristiques du système}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{oseMuted}}p{4.4cm}X@{}}
+\toprule
+Puissance crête & \textbf{\Dppeak~\kWc} \\
+Modules & \DnPanels{} \texttimes{} \DpanelWp~\Wc{} — \DpanelModel \\
+Surface de modules & \DarrayArea~m\textsuperscript{2} \\
+Onduleur & \Dinverter{} (\DinverterPac~kVA, ratio DC/AC \DratioDCAC) \\
+Stockage & \Dbattery \\
+Inclinaison / azimut & \Dtilt\textdegree{} / \Dazimuth\textdegree{} (\Dorientation) \\
+Type d'intégration & \Dinstall \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Implantation}
+\ifnum\DflagLayout=1
+L'implantation retenue répartit les modules sur les zones suivantes. Les
+surfaces, l'inclinaison et l'orientation de chaque zone sont prises en compte
+dans le calcul d'ombrage et de production.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Zone} & \oseTh{Modules} & \oseTh{Inclinaison} & \oseTh{Azimut} \\
+\midrule
+\DlayoutRows
+\bottomrule
+\end{tabularx}
+\end{center}
+\else
+L'implantation détaillée n'est pas renseignée dans le projet ; elle sera
+arrêtée lors de la visite technique.
+\fi
+
+\subsection{Protections, câblage et mise à la terre}
+Le système comprend les protections électriques réglementaires : sectionneur
+général, parafoudres DC et AC, disjoncteur différentiel, coffret de protection
+et mise à la terre des masses et des structures. Le dimensionnement des câbles
+DC et AC est réalisé de manière à limiter les chutes de tension et les pertes
+ohmiques. L'installation doit être conforme aux normes en vigueur, notamment la
+NF C 15-100, le guide UTE C 15-712-1 et les règles de pose applicables à la
+couverture (DTU). La conformité finale est attestée par l'organisme de contrôle
+(Consuel) avant la mise en service.
+
+\subsection{Cohérence du dimensionnement}
+Le rapport DC/AC de \DratioDCAC{} traduit le rapport entre la puissance crête
+des modules et la puissance de l'onduleur. La production annuelle estimée
+représente \Dspecific~\kWh par kWc installé, avec un Performance Ratio de
+\Dpr. Le productible obtenu est cohérent avec la ressource du site et le taux
+d'ombrage retenu.
+
+% ===========================================================================
+\section{Méthodologie et hypothèses de calcul}
+% ===========================================================================
+
+\subsection{Modèle de calcul}
+\begin{itemize}
+  \item \textbf{Transposition sur plan incliné} : modèle anisotrope HDKR
+        (Hay-Davies-Klucher-Reindl) avec intégration numérique du facteur
+        d'inclinaison Rb, valable pour toute orientation.
+  \item \textbf{Composante diffuse} : corrélation d'Erbs pour estimer
+        l'irradiation diffuse à partir de l'irradiation globale.
+  \item \textbf{Température de cellule} : modèle NOCT (IEC 61215) avec pertes
+        thermiques dépendant de la température ambiante et du vent.
+  \item \textbf{Ombrage} : masques proches et lointains calculés à partir de la
+        géométrie du site et de la course du soleil ; intégration horaire
+        lorsque les données le permettent.
+  \item \textbf{Pertes du système} : salissures, IAM, LID, mismatch, pertes
+        ohmiques DC et AC, indisponibilité, pertes onduleur et autres pertes.
+\end{itemize}
+
+\subsection{Hypothèses économiques}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Hypothèse} & \oseTh{Valeur retenue} \\
+\midrule
+Prix de l'électricité (référence) & \DpriceKwh~\texteuro{}/kWh \\
+Prix de l'injection (surplus) & \DinjectionPrice~\texteuro{}/kWh \\
+Hausse annuelle du prix de l'électricité & 3,0~\%/an \\
+Dégradation des modules & 0,5~\%/an \\
+Actualisation (coût du capital) & 4,0~\%/an \\
+Exploitation et maintenance & 0,5~\%/an du coût système \\
+Remplacement de l'onduleur & année 15 (12~\% du coût système) \\
+Durée d'analyse & 25 ans \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Précision des estimations}
+Les résultats présentés ont une précision de l'ordre de 5 à 10~\% pour la
+production annuelle. Les incertitudes proviennent principalement de la
+variabilité interannuelle de l'ensoleillement, de la représentativité du profil
+de consommation, de la précision des masques d'ombrage et des performances
+réelles des équipements. Les chiffres économiques sont des ordres de grandeur
+conditionnés par l'évolution des prix de l'énergie et par les aides effectivement
+obtenues.
+
+% ===========================================================================
+\section{Production attendue}
+% ===========================================================================
+
+\subsection{Résultats annuels}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X
+  >{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\ifnum\DflagOffgrid=1
+Production annuelle du champ & \textbf{\DEgrid~\kWh/an} &
+Production spécifique & \Dspecific~\kWh/\kWc/an \\
+Besoin annuel du site & \DannualLoad~\kWh &
+Taux de couverture & \Dcoverage \\
+Performance Ratio (PR) & \Dpr & Autonomie & \DoffgridAutonomy \\
+Surplus non valorisé & \Dinjected~\kWh/an & Déficit résiduel & \DoffgridDeficit \\
+\else
+Énergie injectée (E\_Grid) & \textbf{\DEgrid~\kWh/an} &
+Production spécifique & \Dspecific~\kWh/\kWc/an \\
+Irradiation dans le plan & \DglobInc~\kWhm &
+Irradiation effective & \DglobEff~\kWhm \\
+Performance Ratio (PR) & \Dpr & Rendement de référence (Yr) & \Dyr~\kWh/\kWc/j \\
+Indice de production (Ya) & \Dya~\kWh/\kWc/j &
+Indice final (Yf) & \Dyf~\kWh/\kWc/j \\
+\fi
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\ifnum\DflagOffgrid=1
+\subsection{Production et couverture mensuelles}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.4cm}
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Mois} & \oseTh{Production (kWh)} & \oseTh{Consommation (kWh)}
+  & \oseTh{Surplus (kWh)} \\
+\midrule
+\DoffgridRows
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{Le surplus correspond à l'énergie produite non consommée et non
+stockable ; le déficit correspond aux jours où la batterie ne couvre pas le
+besoin.}}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[osebar, width=\linewidth, height=6.0cm,
+    ymin=0, ylabel={kWh / mois},
+    legend pos=north west, legend columns=2]
+  \addplot[fill=oseGreen!75, draw=oseGreen]
+    coordinates {\DoffgridProdCoords};
+  \addlegendentry{Production}
+  \addplot[oseAmber, line width=1.2pt, sharp plot, mark=*, mark size=1.6pt]
+    coordinates {\DoffgridConsCoords};
+  \addlegendentry{Consommation}
+\end{axis}
+\end{tikzpicture}
+\caption{Production photovoltaïque et consommation mensuelles de l'installation
+autonome.}
+\end{figure}
+
+\else
+\ifnum\DflagBalances=1
+\subsection{Bilan mensuel détaillé}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.1cm}
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Mois} & \oseTh{GlobHor} & \oseTh{DiffHor} & \oseTh{T\textsubscript{amb}}
+  & \oseTh{GlobInc} & \oseTh{GlobEff} & \oseTh{EArray} & \oseTh{E\_Grid}
+  & \oseTh{PR} \\
+\midrule
+\DprodRows
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{Glob* en kWh/m\textsuperscript{2}, T\textsubscript{amb} en °C,
+EArray / E\_Grid en kWh, PR = E\_Grid / (GlobInc \texttimes{} Pnom).}}
+
+\subsection{Profil de production}
+\begin{figure}[H]
+\centering
+\adjustbox{max width=\linewidth}{%
+\begin{tikzpicture}
+\begin{axis}[osebar, width=\linewidth, height=6.0cm,
+    ymin=0, ylabel={kWh / mois},
+    legend pos=north west, legend columns=2]
+  \addplot[fill=oseGreen!75, draw=oseGreen]
+    coordinates {\DprodCoords};
+  \addlegendentry{Production E\_Grid}
+  \ifnum\DflagConsumption=1
+  \addplot[oseAmber, line width=1.2pt, sharp plot, mark=*, mark size=1.6pt]
+    coordinates {\DconsCoords};
+  \addlegendentry{Consommation}
+  \fi
+\end{axis}
+\end{tikzpicture}}
+\caption{Production mensuelle estimée et, le cas échéant, consommation mensuelle.}
+\end{figure}
+
+\subsection{Chaîne énergétique et pertes}
+Le tableau suivant détaille la chaîne de transformation de l'énergie, de
+l'irradiation horizontale jusqu'à l'énergie injectée. Il permet d'identifier
+les postes de pertes dominants.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Étape} & \oseTh{Énergie} & \oseTh{Unité} & \oseTh{Écart} \\
+\midrule
+\DlossRows
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\ifnum\DflagLossChart=1
+\begin{figure}[H]
+\centering
+\adjustbox{max width=\linewidth}{%
+\begin{tikzpicture}
+\begin{axis}[oseaxis, ybar, width=\linewidth, height=5.4cm,
+    ymin=0, xlabel={Poste de perte}, ylabel={Pertes (\%)},
+    xtick={\DlossBarTicks}, xticklabel style={font=\sffamily\scriptsize,
+      color=oseMuted},
+    nodes near coords, nodes near coords align={vertical},
+    nodes near coords style={font=\sffamily\scriptsize, color=oseMuted},
+    bar width=14pt, enlarge x limits=0.10]
+  \addplot[fill=oseAmber!75, draw=oseAmber]
+    coordinates {\DlossBarCoords};
+\end{axis}
+\end{tikzpicture}}
+\caption{Principales pertes électriques du système (en \% de l'étape
+précédente).}
+\end{figure}
+\DlossBarLegend
+\fi
+
+\subsection{Variabilité et lecture des résultats}
+La production varie d'une année sur l'autre en fonction de l'ensoleillement :
+une variabilité de $\pm$5 à $\pm$10~\% autour de la valeur moyenne est habituelle en
+France métropolitaine. Le Performance Ratio de \Dpr{} intègre les pertes
+thermiques, les pertes de rendement, l'ombrage et les pertes de câblage. La
+production réelle dépendra également de la propreté des modules, du bon
+fonctionnement de l'onduleur et du respect des préconisations d'entretien.
+
+\else
+Les résultats mensuels détaillés ne sont pas disponibles pour ce projet ;
+relancer une simulation complète dans l'application avant diffusion du rapport.
+\fi
+\fi
+
+% ===========================================================================
+\section{Bilan économique}
+% ===========================================================================
+
+\ifnum\DflagSavings=1
+\subsection{Investissement et aides}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Poste} & \oseTh{Montant} \\
+\midrule
+Coût du système (HT) & \DsystemCost \\
+Aide / prime à l'autoconsommation (estimation) & \Dincentive \\
+\textbf{Coût net estimé} & \textbf{\DnetCost} \\
+Coût par kWc installé (HT, avant aide) & \DcostPerKwc{}/kWc \\
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{Le montant de l'aide est indicatif et dépend de la puissance, de la
+date de raccordement et des dispositifs en vigueur. D'autres aides (TVA réduite,
+aides locales, éventuel éco-prêt à taux zéro) peuvent s'appliquer selon la
+situation du client et la nature des travaux.}}
+
+\subsection{Gains annuels}
+Les gains annuels de première année sont estimés à \textbf{\Dsavings}, dont :
+\begin{itemize}
+  \item \Dautoconso~\kWh autoconsommés, valorisés au prix de l'électricité
+        (\DpriceKwh~\texteuro{}/kWh) ;
+  \item \Dinjected~\kWh injectés sur le réseau, valorisés au prix d'injection
+        (\DinjectionPrice~\texteuro{}/kWh) ou selon le contrat de vente en
+        vigueur.
+\end{itemize}
+La facture annuelle de référence du site étant de \DannualBill, la production
+photovoltaïque couvre \Dcoverage{} de la consommation annuelle.
+
+\subsection{Indicateurs de rentabilité}
+\osekpi{Retour sur investissement}{\Dpayback}
+\osekpi{VAN sur 25 ans}{\Dnpv}
+\osekpi{Coût de revient (LCOE)}{\Dlcoe}
+\osekpisep
+
+\begin{figure}[H]
+\centering
+\adjustbox{max width=\linewidth}{%
+\begin{tikzpicture}
+\begin{axis}[oseaxis, width=\linewidth, height=6.2cm,
+    xmin=0, xmax=25, xlabel={Années}, ylabel={\texteuro{} cumulés actualisés},
+    xtick={0,5,10,15,20,25},
+    yticklabel style={/pgf/number format/use comma},
+    legend pos=south east]
+  \addplot[oseGreen, line width=1.5pt, sharp plot, mark=none]
+    coordinates {\DcashCoords};
+  \addlegendentry{Trésorerie cumulée actualisée}
+  \addplot[oseMuted, dashed, line width=0.6pt, sharp plot, mark=none,
+    forget plot] coordinates {(0,0) (25,0)};
+\end{axis}
+\end{tikzpicture}}
+\caption{Trésorerie cumulée actualisée sur 25 ans (hypothèse : hausse de
+l'électricité 3~\%/an, dégradation 0,5~\%/an, actualisation 4~\%/an,
+O\&M 0,5~\%/an, remplacement d'onduleur en année 15).}
+\end{figure}
+
+\subsection{Sensibilité du retour sur investissement}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}
+\oseTh{Scénario} & \oseTh{Gain annuel} & \oseTh{Retour actualisé} \\
+\midrule
+\DscenarioRows
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{Analyse de sensibilité simplifiée : seules les variations indiquées
+sont appliquées, les autres hypothèses restant identiques.}}
+
+\begin{osewarn}[La rentabilité n'est pas garantie]
+\small
+Les résultats économiques sont des estimations fondées sur les hypothèses
+ci-dessus et sur les prix et aides connus à la date du rapport. Ils ne
+constituent ni une promesse de rendement, ni une garantie de production, ni un
+engagement de prix futur de l'électricité. Une variation de l'ensoleillement,
+des prix de l'énergie, des aides publiques ou des conditions de raccordement
+peut modifier sensiblement la rentabilité réelle.
+\end{osewarn}
+
+\else
+\ifnum\DflagOffgrid=1
+\subsection{Économie de l'installation autonome}
+Une installation autonome ne se rentabilise pas par la réduction d'une facture
+d'électricité réseau : sa valeur réside dans l'accès à l'électricité sur un site
+non raccordé, dans l'évitement du coût de raccordement et dans l'indépendance
+énergétique. Les éléments économiques suivants sont donc présentés à titre
+informatif.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Poste} & \oseTh{Montant / valeur} \\
+\midrule
+Coût du système (HT) & \DsystemCost \\
+dont champ photovoltaïque & \DoffgridCostPv \\
+dont stockage & \DoffgridCostBatt \\
+Coût par kWc installé (HT) & \DcostPerKwc{}/kWc \\
+Capacité de stockage utile & \DoffgridBattUsable \\
+Durée de vie estimée de la batterie & \DoffgridBattLife \\
+Taux de couverture des besoins & \DoffgridCoverage \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+{\oseNote{Le coût du remplacement de la batterie en fin de vie doit être
+provisionné. La durée de vie dépend de la technologie, de la profondeur de
+décharge et des conditions d'exploitation.}}
+
+\begin{osewarn}[Points d'attention pour une installation autonome]
+\small
+Vérifier la couverture des besoins en hiver (mois les plus défavorables), la
+profondeur de décharge maximale, la température de fonctionnement de la
+batterie, la puissance de l'onduleur et la présence éventuelle d'un groupe
+électrogène de secours. Le surplus non stocké n'est pas valorisé.
+\end{osewarn}
+
+\else
+\subsection{Résultats économiques}
+L'évaluation économique n'a pas pu être calculée pour ce projet (données de
+consommation ou de valorisation incomplètes). Compléter la facture d'électricité
+dans l'application puis relancer le calcul avant la diffusion du rapport.
+\fi
+\fi
+
+% ===========================================================================
+\section{Bénéfices environnementaux}
+% ===========================================================================
+La production annuelle de \DEgrid~\kWh évite environ
+\textbf{\DcoEmis~kg de CO\textsubscript{2}} par an par rapport à une consommation
+équivalente fournie par le réseau, soit de l'ordre de \DcoEmisTotal~tonnes sur la
+durée de vie du système (25 ans, dégradation annuelle prise en compte). Ce
+calcul utilise un facteur d'émission moyen du mix électrique français de l'ordre
+de 52~g CO\textsubscript{2}eq/kWh ; il s'agit d'un ordre de grandeur, le facteur
+réel variant selon l'heure et la saison.
+
+La filière photovoltaïque permet également de réduire la dépendance aux
+énergies fossiles et de contribuer aux objectifs nationaux de développement des
+énergies renouvelables. Les modules et onduleurs en fin de vie relèvent de
+filières de recyclage dédiées (DEEE, éco-organisme de la filière
+photovoltaïque) ; leur prise en charge doit être précisée dans le devis.
+
+% ===========================================================================
+\section{Risques, limites et points de vigilance}
+% ===========================================================================
+
+\subsection{Principaux risques identifiés}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Risque} & \oseTh{Mesure de maîtrise proposée} \\
+\midrule
+Variabilité météorologique & Estimation prudente et fourchette de production ;
+  suivi des performances après mise en service. \\
+Évolution de l'ombrage & Visite technique, élagage ou adaptation de
+  l'implantation ; contrôle périodique de la végétation. \\
+État de la toiture ou de la structure & Diagnostic préalable et reprise
+  d'étanchéité si nécessaire ; travaux de couverture le cas échéant. \\
+Retard de raccordement & Démarches Enedis engagées au plus tôt ; planning
+  contractuel avec marge. \\
+Évolution des prix et des aides & Hypothèses explicitées ; sensibilité
+  présentée ; validation avant signature. \\
+Sinistre ou défaut matériel & Assurance décennale de l'installateur, garanties
+  constructeur, garantie de parfait achèvement. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Limites de l'étude}
+\begin{itemize}
+  \item Le profil de consommation est un profil moyen : les usages réels
+        peuvent différer et modifier l'autoconsommation.
+  \item Les masques d'ombrage sont modélisés à partir des données disponibles ;
+        ils ne remplacent pas une visite technique.
+  \item Les performances des équipements sont celles des fiches techniques
+        constructeur ; un écart de rendement reste possible.
+  \item Les prix, tarifs et aides évoluent ; ils doivent être confirmés à la
+        date de signature.
+  \item Cette étude ne traite pas la structure de la toiture, la conformité des
+        locaux, ni les éventuelles contraintes d'urbanisme, qui relèvent de la
+        visite technique et des démarches administratives.
+\end{itemize}
+
+% ===========================================================================
+\section{Mise en œuvre et prochaines étapes}
+% ===========================================================================
+\begin{enumerate}
+  \item \textbf{Visite technique} : vérification de la toiture ou de la
+        structure, des accès, des cheminements de câbles et des protections.
+  \item \textbf{Démarches administratives} : déclaration préalable de travaux
+        en mairie si nécessaire, information du gestionnaire de réseau
+        (Enedis) et demande de raccordement.
+  \item \textbf{Validation commerciale} : signature du devis et des conditions
+        générales de vente, respect du délai de rétractation de 14 jours
+        lorsqu'il s'applique.
+  \item \textbf{Réalisation} : pose des supports, des modules, de l'onduleur et
+        des protections, raccordement et mise en service.
+  \item \textbf{Contrôle et réception} : attestation de conformité (Consuel),
+        procès-verbal de réception, remise des fiches techniques et des
+        attestations de garantie.
+  \item \textbf{Exploitation} : suivi de production, entretien annuel
+        recommandé (nettoyage, vérification des serrages et des protections,
+        contrôle de l'onduleur).
+\end{enumerate}
+
+\begin{osebox}[Documents à prévoir]
+\small
+Pièce d'identité et justificatif de domicile, facture d'électricité récente,
+justificatif de propriété ou autorisation du propriétaire, attestation
+d'éligibilité à la TVA réduite le cas échéant, coordonnées bancaires pour le
+raccordement et le versement des aides. Ces pièces sont demandées par
+l'installateur et par les organismes concernés.
+\end{osebox}
+
+% ===========================================================================
+\section{Conditions de vente applicables}
+% ===========================================================================
+Le présent rapport est un document d'aide à la décision. Les engagements
+contractuels relatifs à la fourniture et à la pose de l'installation sont régis
+par le \textbf{devis signé} et par les \textbf{conditions générales de vente
+(CGV)} remises au client avant signature, annexées au devis et reprises
+ci-dessous dans leurs grandes lignes.
+
+\begin{osebox}[L'essentiel des conditions de vente]
+\small
+\begin{itemize}
+  \item \textbf{Devis et formation du contrat} : le devis est valable
+        \textbf{30 jours} à compter de sa date. Le contrat est formé par la
+        signature du devis avec la mention « bon pour accord » et, le cas
+        échéant, l'acompte prévu.
+  \item \textbf{Droit de rétractation} : pour tout contrat conclu hors
+        établissement ou à distance, le client dispose d'un délai de
+        \textbf{14 jours} à compter de la signature pour se rétracter, sans
+        motif ni pénalité (articles L\,221-18 et suivants du Code de la
+        consommation). Un formulaire type est joint aux CGV.
+  \item \textbf{Prix et TVA} : prix exprimés en euros HT sur le devis. La TVA
+        applicable est de 10~\% pour les travaux de rénovation énergétique
+        éligibles (logement achevé depuis plus de 2 ans, attestation du client)
+        et de 20~\% dans les autres cas. Les aides et primes sont distinctes du
+        prix et versées selon les règles en vigueur.
+  \item \textbf{Paiement} : acompte à la commande, puis échéancier défini au
+        devis ; tout retard entraîne l'application des pénalités et intérêts
+        prévus par la loi et les CGV.
+  \item \textbf{Délais} : les délais de réalisation sont indicatifs et
+        dépendent de la visite technique, des démarches administratives et du
+        raccordement au réseau.
+  \item \textbf{Garanties} : garantie de parfait achèvement (1 an), garantie
+        biennale de bon fonctionnement (2 ans), garantie décennale (10 ans),
+        auxquelles s'ajoutent les garanties constructeur des modules, de
+        l'onduleur et, le cas échéant, de la batterie.
+  \item \textbf{Assurance} : l'installateur justifie d'une assurance de
+        responsabilité civile professionnelle et d'une assurance décennale
+        couvrant les travaux réalisés.
+  \item \textbf{Production} : les productions annoncées dans ce rapport sont des
+        estimations non garanties, sauf contrat de garantie de production
+        spécifique.
+  \item \textbf{Médiation et litiges} : en cas de litige, recours possible au
+        médiateur de la consommation compétent et, à défaut, aux juridictions
+        françaises compétentes.
+\end{itemize}
+\end{osebox}
+
+{\oseNote{Le texte intégral et opposable est constitué par les CGV jointes au
+devis, qui prévalent sur le présent résumé.}}
+
+\newpage
+% ===========================================================================
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\section{Contrôle croisé PVGIS}
+% ===========================================================================
+\ifnum\DflagPvgis=1
+La simulation détaillée a été confrontée au service \textbf{PVGIS} du Centre
+commun de recherche (JRC). Les paramètres de la requête sont rappelés ci-dessous.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Paramètre PVGIS} & \oseTh{Valeur} \\
+\midrule
+Base de rayonnement & \DpvgisSource \\
+Période & \DpvgisYears \\
+Production annuelle E\_y & \DpvgisEy~\kWh/an \\
+Irradiation dans le plan H(i)\_y & \DpvgisHiy~\kWhm \\
+Productible spécifique & \DpvgisSpec~\kWh/\kWc/an \\
+Écart avec la simulation détaillée & \DpvgisDeviation \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}\small
+\begin{tabularx}{0.8\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedleft\arraybackslash}X>{\raggedleft\arraybackslash}X
+  >{\raggedleft\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Mois} & \oseTh{E\_m (kWh)}
+  & \oseTh{H(i)\_m (kWh/m\textsuperscript{2})} & \oseTh{SD\_m (kWh)} \\
+\midrule
+\DpvgisRows
+\bottomrule
+\end{tabularx}
+\end{center}
+{\oseNote{E\_m : énergie mensuelle ; H(i)\_m : irradiation mensuelle dans le
+plan ; SD\_m : écart-type interannuel.}}
+\else
+Aucun résultat PVGIS n'est enregistré pour ce projet : le contrôle croisé sera
+réalisé lors de la prochaine simulation.
+\fi
+
+\newpage
+\section{Glossaire}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{oseMuted}}p{3.2cm}X@{}}
+\toprule
+kWc / kWp & Kilowatt-crête : puissance nominale des modules dans les conditions
+  standard de test (STC). \\
+kWh & Kilowattheure : unité d'énergie. \\
+GHI & Irradiation globale horizontale reçue sur un plan horizontal. \\
+DHI & Irradiation diffuse horizontale. \\
+GlobInc & Irradiation globale reçue dans le plan des modules. \\
+PR & Performance Ratio : rapport entre l'énergie produite et l'énergie
+  théorique reçue, indicateur de qualité de l'installation. \\
+LCOE & Coût de revient actualisé de l'énergie produite (Levelized Cost of
+  Energy). \\
+VAN & Valeur actualisée nette : somme des flux de trésorerie futurs actualisés,
+  diminuée de l'investissement. \\
+E\_Grid & Énergie injectée sur le réseau (ou énergie utile produite). \\
+Yr, Ya, Yf & Rendement de référence, rendement du champ, rendement final
+  (indices normalisés IEC 61724). \\
+Autoconsommation & Part de la production consommée sur place plutôt qu'injectée
+  sur le réseau. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\newpage
+\section{Coordonnées, mentions et validation}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{oseMuted}}p{4.2cm}X@{}}
+\toprule
+Installateur & \Dvendor \\
+SIRET & \DvendorSiret \\
+Qualification RGE & \DvendorRge \\
+Client & \Dclient \\
+Site de l'étude & \Dsite \\
+Référence du rapport & \Dref \\
+Version & \Dversion \\
+Date d'établissement & \Ddate \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vspace{0.5em}
+{\small
+Le présent rapport a été établi avec l'application \textbf{Open Solar Energy}
+(calculs photovoltaïques locaux, sans serveur). Il ne constitue ni un devis, ni
+un contrat : le devis et les conditions générales de vente joints définissent
+les engagements des parties. Les résultats reposent sur les données et
+hypothèses décrites dans le rapport ; toute modification de ces données
+nécessite une nouvelle simulation.
+\par}
+
+\vspace{1.2em}
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Établi par (installateur)}
+  & \oseTh{Reçu et pris connaissance par (client)} \\
+\midrule
+\rule{0pt}{2.6em}\Dvendor & \rule{0pt}{2.6em}\Dclient \\
+Nom, fonction : \oseDotted & Nom : \oseDotted \\
+Date et signature : \oseDotted & Date et signature : \oseDotted \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\end{document}

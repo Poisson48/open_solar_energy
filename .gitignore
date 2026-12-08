@@ -69,3 +69,19 @@ data/rexel_catalog/inverter_datasheets.csv
 
 .backup-phone-*/
 *.apk.idsig
+
+# Documents LaTeX générés (données clients — ne pas versionner)
+docs/rapport-final/donnees.tex
+docs/rapport-final/build/
+
+# Dossiers de build locaux (Qt / AppImage / debug)
+build-desktop/
+build-qml-bt/
+build-qt/
+build-android/
+
+# Contexte local des agents (session)
+.dsh/
+
+# APK locaux versionnés (artefacts de build)
+opensolarenergy-*.apk

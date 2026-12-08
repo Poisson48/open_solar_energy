@@ -19,6 +19,7 @@
 #include "core/solar_math.h"
 #include "core/year_pv.h"
 #include "net/geocode_client.h"
+#include "net/location_validation_pipeline.h"
 #include "net/news_client.h"
 #include "net/pvgis_client.h"
 #include "net/terrain_client.h"
@@ -59,6 +60,7 @@ class AppController : public QObject {
     Q_PROPERTY(ose::GeocodeClient* geocode READ geocode CONSTANT)
     Q_PROPERTY(ose::PvgisClient* pvgis READ pvgis CONSTANT)
     Q_PROPERTY(ose::TerrainClient* terrain READ terrain CONSTANT)
+    Q_PROPERTY(ose::LocationValidationPipeline* locationPipeline READ locationPipeline CONSTANT)
     Q_PROPERTY(ose::Layout3D* layout3d READ layout3d CONSTANT)
     Q_PROPERTY(ose::LayoutRoofs* layoutRoofs READ layoutRoofs CONSTANT)
     Q_PROPERTY(ose::ShadingEngine* shadingEngine READ shadingEngine CONSTANT)
@@ -99,6 +101,7 @@ public:
     ose::GeocodeClient* geocode() { return m_geocode; }
     ose::PvgisClient* pvgis() { return m_pvgis; }
     ose::TerrainClient* terrain() { return m_terrain; }
+    ose::LocationValidationPipeline* locationPipeline() { return m_locationPipeline; }
     ose::ProjectPipeline* pipeline() { return m_pipeline; }
     ose::Layout3D* layout3d() { return m_layout3d; }
     ose::LayoutRoofs* layoutRoofs() { return m_layoutRoofs; }
@@ -245,6 +248,7 @@ private:
     ose::GeocodeClient* m_geocode = nullptr;
     ose::PvgisClient* m_pvgis = nullptr;
     ose::TerrainClient* m_terrain = nullptr;
+    ose::LocationValidationPipeline* m_locationPipeline = nullptr;
     ose::ProjectPipeline* m_pipeline = nullptr;
     ose::Layout3D* m_layout3d = nullptr;
     ose::LayoutRoofs* m_layoutRoofs = nullptr;

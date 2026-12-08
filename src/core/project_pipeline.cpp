@@ -79,7 +79,7 @@ QVariantMap ProjectPipeline::fingerprintParts(const QVariantMap& project) const
         {QStringLiteral("strategy"), form.value(QStringLiteral("strategy")).toString()},
         {QStringLiteral("annualKwh"), form.value(QStringLiteral("annualKwh")).toDouble()},
         {QStringLiteral("energyMode"),
-         form.value(QStringLiteral("energyMode"), QStringLiteral("fast")).toString()},
+         form.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString()},
         {QStringLiteral("hourlyWeather"),
          [&]() {
              const QVariantMap h = project.value(QStringLiteral("hourlyWeatherData")).toMap();
@@ -150,7 +150,7 @@ QVariantMap ProjectPipeline::staleDiagnosis(const QVariantMap& project) const
     addIf(QStringLiteral("battKwh"), QStringLiteral("batterie"));
     addIf(QStringLiteral("strategy"), QStringLiteral("stratégie de dimensionnement"));
     addIf(QStringLiteral("annualKwh"), QStringLiteral("conso annuelle"));
-    addIf(QStringLiteral("energyMode"), QStringLiteral("mode énergie (rapide/étude)"));
+    addIf(QStringLiteral("energyMode"), QStringLiteral("mode énergie (horaire)"));
     addIf(QStringLiteral("hourlyWeather"), QStringLiteral("météo horaire TMY"));
     addIf(QStringLiteral("lossTree"), QStringLiteral("arbre de pertes"));
 

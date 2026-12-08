@@ -30,7 +30,7 @@ QtObject {
     readonly property real locationMapHeight: {
         if (isPhone)
             return Math.min(220, Math.max(170, windowWidth * 0.52))
-        return 420
+        return 300
     }
     readonly property real sunDiagramHeight: isPhone ? 240 : (isAndroid ? 320 : 280)
     readonly property real sceneHeight: {

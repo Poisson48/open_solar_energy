@@ -40,6 +40,13 @@ else
   err "Self-test FAILED"
 fi
 
+log "catalogue rack 48 V…"
+if python3 "$ROOT/scripts/render_rack_battery_catalog.py" --check >/dev/null 2>&1; then
+  ok "Catalogue rack valide et sorties à jour"
+else
+  err "Catalogue rack invalide ou documentation désynchronisée"
+fi
+
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 cat > validation/last-run.json <<EOF
 {"timestamp":"$TS","fail":$FAIL,"root":"$ROOT","mode":"qml-native","selftest":true}

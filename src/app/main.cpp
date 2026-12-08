@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QDebug>
 #include <QTimer>
 
@@ -11,6 +12,24 @@
 #include "net/osm_tile_provider.h"
 #include "platform.h"
 #include "theme.h"
+
+namespace {
+// Aide au mode --screenshot : retrouve le Flickable principal (page la plus haute),
+// via la propriété QML "contentHeight" (pas d'API privée QQuickFlickable).
+QObject* findMainFlickable(QObject* obj, QObject* best = nullptr)
+{
+    const QMetaObject* mo = obj->metaObject();
+    if (mo->indexOfProperty("contentHeight") >= 0) {
+        if (!best
+            || obj->property("contentHeight").toReal() > best->property("contentHeight").toReal())
+            best = obj;
+    }
+    const QObjectList children = obj->children();
+    for (QObject* c : children)
+        best = findMainFlickable(c, best);
+    return best;
+}
+} // namespace
 
 int main(int argc, char* argv[])
 {
@@ -134,6 +153,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("Geocode"), controller.geocode());
     engine.rootContext()->setContextProperty(QStringLiteral("Pvgis"), controller.pvgis());
     engine.rootContext()->setContextProperty(QStringLiteral("Terrain"), controller.terrain());
+    engine.rootContext()->setContextProperty(QStringLiteral("LocationPipeline"), controller.locationPipeline());
     engine.rootContext()->setContextProperty(QStringLiteral("Pipeline"), controller.pipeline());
     engine.rootContext()->setContextProperty(QStringLiteral("Layout3D"), controller.layout3d());
     engine.rootContext()->setContextProperty(QStringLiteral("LayoutRoofs"), controller.layoutRoofs());
@@ -157,5 +177,70 @@ int main(int argc, char* argv[])
         Qt::QueuedConnection);
 
     engine.load(url);
+
+    // Mode capture (validation visuelle) : --screenshot <path> [delayMs] [tab] [scrollFrac] [projectIdx]
+    const int shotArg = [&]() {
+        for (int i = 1; i < argc; ++i)
+            if (QString::fromLocal8Bit(argv[i]) == QLatin1String("--screenshot"))
+                return i;
+        return -1;
+    }();
+    if (shotArg > 0 && shotArg + 1 < argc) {
+        const QString shotPath = QString::fromLocal8Bit(argv[shotArg + 1]);
+        int delayMs = 3500;
+        if (shotArg + 2 < argc)
+            delayMs = QString::fromLocal8Bit(argv[shotArg + 2]).toInt();
+        QString tab = QStringLiteral("location");
+        if (shotArg + 3 < argc)
+            tab = QString::fromLocal8Bit(argv[shotArg + 3]);
+        double scrollFrac = 0.0;
+        if (shotArg + 4 < argc)
+            scrollFrac = QString::fromLocal8Bit(argv[shotArg + 4]).toDouble();
+        int projectIdx = 0;
+        if (shotArg + 5 < argc)
+            projectIdx = QString::fromLocal8Bit(argv[shotArg + 5]).toInt();
+        bool validate = false;
+        if (shotArg + 6 < argc)
+            validate = QString::fromLocal8Bit(argv[shotArg + 6]) == QLatin1String("validate");
+
+        controller.setCurrentTab(tab);
+        const QStringList ids = controller.projects()->projectIds();
+        if (!ids.isEmpty()) {
+            const int idx = qBound(0, projectIdx, ids.size() - 1);
+            controller.projects()->openProject(ids.at(idx));
+        }
+        if (validate) {
+            const QVariantMap project = controller.projects()->currentProject();
+            const QVariantMap loc = project.value(QStringLiteral("location")).toMap();
+            const QVariantMap form = project.value(QStringLiteral("formState")).toMap();
+            controller.locationPipeline()->start(
+                loc.value(QStringLiteral("lat"), 43.6045).toDouble(),
+                loc.value(QStringLiteral("lon"), 1.444).toDouble(),
+                form.value(QStringLiteral("tilt"), 30).toDouble(),
+                form.value(QStringLiteral("azimuth"), 0).toDouble(),
+                form.value(QStringLiteral("Ppeak"), 3).toDouble(), 14);
+        }
+
+        QTimer::singleShot(delayMs, &app, [&engine, shotPath, scrollFrac]() {
+            const QList<QObject*> roots = engine.rootObjects();
+            for (QObject* o : roots) {
+                if (auto* w = qobject_cast<QQuickWindow*>(o)) {
+                    if (scrollFrac > 0.0) {
+                        if (QObject* f = findMainFlickable(w)) {
+                            const qreal contentH = f->property("contentHeight").toReal();
+                            const qreal viewH = f->property("height").toReal();
+                            const qreal maxY = qMax<qreal>(0, contentH - viewH);
+                            f->setProperty("contentY", scrollFrac * maxY);
+                            QCoreApplication::processEvents();
+                        }
+                    }
+                    w->grabWindow().save(shotPath);
+                    break;
+                }
+            }
+            QCoreApplication::exit(0);
+        });
+    }
+
     return app.exec();
 }

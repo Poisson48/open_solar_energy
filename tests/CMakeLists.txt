@@ -20,3 +20,7 @@ add_test(NAME updater COMMAND tst_updater)
 add_executable(tst_sync ${CMAKE_CURRENT_SOURCE_DIR}/persist/tst_sync.cpp)
 target_link_libraries(tst_sync PRIVATE applib Qt6::Test Qt6::Core)
 add_test(NAME sync COMMAND tst_sync)
+
+add_executable(tst_catalog ${CMAKE_CURRENT_SOURCE_DIR}/persist/tst_catalog.cpp)
+target_link_libraries(tst_catalog PRIVATE applib Qt6::Test Qt6::Core)
+add_test(NAME catalog COMMAND tst_catalog)

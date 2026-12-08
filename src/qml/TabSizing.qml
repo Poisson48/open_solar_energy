@@ -460,7 +460,7 @@ OseTabPage {
             monthlyLoss: site.monthlyLoss || [],
             annualLossPct: site.annualLossPct || 0,
             halfHourlyKeep: site.halfHourlyKeep || [],
-            energyMode: form.energyMode || "fast",
+            energyMode: form.energyMode || "study",
             hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
             useElectricalShade: form.energyMode === "study",
             thermal: form.thermal || undefined,
@@ -531,7 +531,7 @@ OseTabPage {
             useInverterModel: !!form.useInverterModel,
             pacNom: Number(form.pacNom) || (best.Ppeak || 3) * 0.9,
             etaEuro: Number(form.etaEuro) || 0.97,
-            energyMode: form.energyMode || "fast",
+            energyMode: form.energyMode || "study",
             hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
             thermal: form.thermal || {
                 model: form.energyMode === "study" ? "uValue" : "noct",
@@ -929,7 +929,7 @@ OseTabPage {
                            + " · dispo " + (t.availability || 0)
                            + " · autre " + (t.other || 0)
                            + " → facteur " + f.toFixed(3)
-                           + " (" + (((Projects.currentProject.formState || {}).energyMode) || "fast") + ")"
+                           + " (" + (((Projects.currentProject.formState || {}).energyMode) || "study") + ")"
                 }
             }
             GridLayout {

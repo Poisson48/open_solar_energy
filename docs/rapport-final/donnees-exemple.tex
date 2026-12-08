@@ -1,0 +1,183 @@
+% =====================================================================
+% donnees.tex — données du rapport final d'étude photovoltaïque
+% GÉNÉRÉ AUTOMATIQUEMENT par scripts/generate_report_tex.py
+% Source : projet « Voisine » (id proj\_1789197605361\_ad1c)
+% Généré le 08/12/2026 10:46 — ne pas éditer à la main.
+% =====================================================================
+\newcommand{\Dref}{ETU-20261208-VOI}
+\newcommand{\Ddate}{8 décembre 2026}
+\newcommand{\DdateCourt}{08/12/2026}
+\newcommand{\Dversion}{1.0}
+\newcommand{\Dclient}{M. et Mme Exemple}
+\newcommand{\DclientEmail}{}
+\newcommand{\DclientPhone}{}
+\newcommand{\DclientAddress}{}
+\newcommand{\Dsite}{Habitation — Sud de la France}
+\newcommand{\Dlat}{}
+\newcommand{\Dlon}{}
+\newcommand{\Dalt}{}
+\newcommand{\Dinstall}{Installation raccordée au réseau}
+\newcommand{\Dvariant}{Simulation principale}
+\newcommand{\Dvendor}{[À COMPLÉTER]}
+\newcommand{\DvendorSiret}{[À COMPLÉTER]}
+\newcommand{\DvendorRge}{[À COMPLÉTER]}
+\newcommand{\DsourceMetier}{Données météo : open-meteo}
+\newcommand{\Dppeak}{4,40}
+\newcommand{\DnPanels}{10}
+\newcommand{\DpanelWp}{440}
+\newcommand{\DpanelModel}{DualSun DualSun Flash 440W}
+\newcommand{\DpanelArea}{2,00}
+\newcommand{\DarrayArea}{20,0}
+\newcommand{\Dinverter}{Huawei Technologies France SUN2000-6K-LB0}
+\newcommand{\DinverterPac}{6,00}
+\newcommand{\DratioDCAC}{0,73}
+\newcommand{\DinverterType}{hybrid}
+\newcommand{\Dtilt}{5,6}
+\newcommand{\Dazimuth}{-110,8}
+\newcommand{\Dorientation}{Est-Nord-Est}
+\newcommand{\DshadePct}{17,7~\%}
+\newcommand{\Dbattery}{Sans stockage}
+\newcommand{\DflagBattery}{0}
+\newcommand{\DflagOffgrid}{0}
+\newcommand{\DlayoutRows}{ombriere & 10 & 15,0\textdegree{} & -111\textdegree{} \\}
+\newcommand{\DflagLayout}{1}
+\newcommand{\DghiAnnual}{1\,472}
+\newcommand{\DtambAvg}{13,9}
+\newcommand{\DweatherRows}{Jan & 43,7 & 17,5 & 6,5 \\
+Fév & 70,1 & 28,0 & 8,6 \\
+Mar & 118,6 & 47,4 & 9,4 \\
+Avr & 146,4 & 58,5 & 12,7 \\
+Mai & 184,0 & 73,6 & 17,1 \\
+Juin & 200,6 & 80,2 & 19,1 \\
+Juil & 222,8 & 89,1 & 23,6 \\
+Aoû & 185,7 & 74,3 & 22,9 \\
+Sep & 133,7 & 53,5 & 18,7 \\
+Oct & 79,6 & 31,9 & 12,1 \\
+Nov & 54,0 & 21,6 & 9,9 \\
+Déc & 32,8 & 13,1 & 5,7 \\}
+\newcommand{\DweatherGhi}{(1,43.7) (2,70.1) (3,118.6) (4,146.4) (5,184.0) (6,200.6) (7,222.8) (8,185.7) (9,133.7) (10,79.6) (11,54.0) (12,32.8)}
+\newcommand{\DweatherDhi}{(1,17.5) (2,28.0) (3,47.4) (4,58.5) (5,73.6) (6,80.2) (7,89.1) (8,74.3) (9,53.5) (10,31.9) (11,21.6) (12,13.1)}
+\newcommand{\DweatherTemp}{(1,6.5) (2,8.6) (3,9.4) (4,12.7) (5,17.1) (6,19.1) (7,23.6) (8,22.9) (9,18.7) (10,12.1) (11,9.9) (12,5.7)}
+\newcommand{\DflagWeather}{1}
+\newcommand{\DEgrid}{2\,663}
+\newcommand{\Dspecific}{605}
+\newcommand{\Dpr}{42,5}
+\newcommand{\DglobInc}{1\,426}
+\newcommand{\DglobEff}{690}
+\newcommand{\Dyr}{3,91}
+\newcommand{\Dya}{1,66}
+\newcommand{\Dyf}{1,66}
+\newcommand{\DprodRows}{Jan & 43,7 & 21,7 & 6,6 & 42,2 & 25,1 & 57 & 57 & 0,306 \\
+Fév & 70,1 & 24,7 & 8,6 & 67,7 & 36,4 & 109 & 109 & 0,365 \\
+Mar & 118,6 & 39,6 & 9,4 & 115,4 & 52,8 & 207 & 207 & 0,408 \\
+Avr & 146,4 & 47,8 & 12,7 & 142,3 & 65,1 & 273 & 273 & 0,436 \\
+Mai & 184,0 & 61,5 & 17,1 & 178,3 & 85,6 & 367 & 367 & 0,468 \\
+Juin & 200,6 & 59,9 & 19,1 & 193,7 & 95,3 & 398 & 398 & 0,468 \\
+Juil & 222,8 & 50,5 & 23,6 & 215,0 & 105,7 & 418 & 418 & 0,442 \\
+Aoû & 185,7 & 47,3 & 22,9 & 180,0 & 80,2 & 325 & 325 & 0,410 \\
+Sep & 133,7 & 38,9 & 18,7 & 130,0 & 58,0 & 237 & 237 & 0,414 \\
+Oct & 79,6 & 31,2 & 12,2 & 77,5 & 39,9 & 146 & 146 & 0,427 \\
+Nov & 54,0 & 19,8 & 9,9 & 52,0 & 26,8 & 82 & 82 & 0,359 \\
+Déc & 32,8 & 16,5 & 5,7 & 31,6 & 19,5 & 45 & 45 & 0,322 \\
+\rowcolor{oseGreen!8}\textbf{Année} & \textbf{1\,472} & \textbf{459} & \textbf{13,9} & \textbf{1\,426} & \textbf{690} & \textbf{2\,663} & \textbf{2\,663} & \textbf{--} \\}
+\newcommand{\DprodCoords}{(1,57) (2,109) (3,207) (4,273) (5,367) (6,398) (7,418) (8,325) (9,237) (10,146) (11,82) (12,45)}
+\newcommand{\DglobCoords}{(1,42.2) (2,67.7) (3,115.4) (4,142.3) (5,178.3) (6,193.7) (7,215.0) (8,180.0) (9,130.0) (10,77.5) (11,52.0) (12,31.6)}
+\newcommand{\DflagBalances}{1}
+\newcommand{\DconsCoords}{(1,167) (2,167) (3,167) (4,167) (5,167) (6,167) (7,167) (8,167) (9,167) (10,167) (11,167) (12,167)}
+\newcommand{\DconsRows}{Jan & 167 \\
+Fév & 167 \\
+Mar & 167 \\
+Avr & 167 \\
+Mai & 167 \\
+Juin & 167 \\
+Juil & 167 \\
+Aoû & 167 \\
+Sep & 167 \\
+Oct & 167 \\
+Nov & 167 \\
+Déc & 167 \\}
+\newcommand{\DflagConsumption}{1}
+\newcommand{\DannualLoad}{2\,004}
+\newcommand{\DannualBill}{651~\texteuro{}}
+\newcommand{\DpriceKwh}{0,2516}
+\newcommand{\DsystemCost}{5\,280~\texteuro{}}
+\newcommand{\Dincentive}{1\,012~\texteuro{}}
+\newcommand{\DnetCost}{4\,268~\texteuro{}}
+\newcommand{\Dsavings}{562~\texteuro{}}
+\newcommand{\Dpayback}{11~ans}
+\newcommand{\Dnpv}{6\,710~\texteuro{}}
+\newcommand{\Dlcoe}{0,066~\texteuro{}/kWh}
+\newcommand{\Dautoconso}{1\,854}
+\newcommand{\Dinjected}{2\,391}
+\newcommand{\DautoconsoRate}{43,7~\%}
+\newcommand{\Dcoverage}{92,5~\%}
+\newcommand{\DcostPerKwc}{1\,200~\texteuro{}}
+\newcommand{\DinjectionPrice}{0,0110}
+\newcommand{\DflagSavings}{1}
+\newcommand{\DcashCoords}{(0,-5280) (1,-4765) (2,-4257) (3,-3756) (4,-3261) (5,-2773) (6,-2292) (7,-1817) (8,-1349) (9,-887) (10,-431) (11,18) (12,462) (13,899) (14,1330) (15,1404) (16,1823) (17,2237) (18,2645) (19,3048) (20,3444) (21,3836) (22,4222) (23,4602) (24,4978) (25,5348)}
+\newcommand{\DcashPositive}{11~ans}
+\newcommand{\DscenarioRows}{Production $-$10 \% & 506~\texteuro{} & 13~ans \\
+Production $-$5 \% & 534~\texteuro{} & 12~ans \\
+Référence & 562~\texteuro{} & 11~ans \\
+Prix de l'énergie +20 \% & 629~\texteuro{} & 10~ans \\
+Prix de l'énergie +40 \% & 697~\texteuro{} & 9~ans \\}
+\newcommand{\DquoteRows}{10 \texttimes{} 440 Wc (4.4 kWc) & 10 & DualSun DualSun Flash 440W & 274,56~\texteuro{} & 2\,745,60~\texteuro{} \\
+Huawei Technologies France SUN2000-6K-LB0 & 1 & ens. & 950,40~\texteuro{} & 950,40~\texteuro{} \\
+Structure + câblage DC/AC & 1 & ens. & 633,60~\texteuro{} & 633,60~\texteuro{} \\
+Main d'œuvre pose \& mise en service & 1 & ens. & 686,40~\texteuro{} & 686,40~\texteuro{} \\
+Divers / frais de dossier & 1 & ens. & 264,00~\texteuro{} & 264,00~\texteuro{} \\}
+\newcommand{\Dsubtotal}{5\,280,00~\texteuro{}}
+\newcommand{\Dremise}{--}
+\newcommand{\DbaseHt}{5\,280,00~\texteuro{}}
+\newcommand{\DtvaAmount}{528,00~\texteuro{}}
+\newcommand{\DtvaPct}{10}
+\newcommand{\DtotalTtc}{5\,808,00~\texteuro{}}
+\newcommand{\DflagQuote}{1}
+\newcommand{\DcoEmis}{140}
+\newcommand{\DcoEmisTotal}{3,3}
+\newcommand{\DflagOffgridData}{0}
+\newcommand{\DlossRows}{Irradiation globale horizontale & 1\,472,0 & kWh/m\textsuperscript{2} & -- \\
+Irradiation dans le plan des capteurs & 1\,425,6 & kWh/m\textsuperscript{2} & -- \\
+Ombrages proches et lointains & 748,2 & kWh/m\textsuperscript{2} & -47,5~\% \\
+Salissures (soiling) & 733,2 & kWh/m\textsuperscript{2} & -2,0~\% \\
+Facteur IAM (incidence) & 690,2 & kWh/m\textsuperscript{2} & -2,0~\% \\
+Énergie nominale du champ (STC) & 3\,036,9 & kWh & -- \\
+Pertes basse irradiance & 3\,015,7 & kWh & -0,7~\% \\
+Pertes par température & 2\,893,8 & kWh & -4,0~\% \\
+Qualité des modules & 2\,916,9 & kWh & 0,8~\% \\
+Pertes LID (dégradation initiale) & 2\,873,2 & kWh & -1,5~\% \\
+Mismatch modules / strings & 2\,815,7 & kWh & -2,0~\% \\
+Pertes ohmiques DC & 2\,773,5 & kWh & -1,5~\% \\
+Autres pertes du champ & 2\,663,4 & kWh & -2,5~\% \\
+Énergie virtuelle au MPP & 2\,663,4 & kWh & -- \\
+Pertes onduleur (rendement) & 2\,623,0 & kWh & -1,5~\% \\
+Énergie utile injectée (E\_Grid) & 2\,663,4 & kWh & -- \\}
+\newcommand{\DflagLoss}{1}
+\newcommand{\DlossBarCoords}{(1,0.7) (2,4.0) (3,0.8) (4,1.5) (5,2.0) (6,1.5) (7,2.5) (8,1.5)}
+\newcommand{\DlossBarTicks}{1,2,3,4,5,6,7,8}
+\newcommand{\DlossBarLegend}{
+
+{\sffamily\footnotesize\color{oseMuted}Légende : 1.~Pertes basse irradiance \textperiodcentered{} 2.~Pertes par température \textperiodcentered{} 3.~Qualité des modules \textperiodcentered{} 4.~Pertes LID (dégradation initiale) \textperiodcentered{} 5.~Mismatch modules / strings \textperiodcentered{} 6.~Pertes ohmiques DC \textperiodcentered{} 7.~Autres pertes du champ \textperiodcentered{} 8.~Pertes onduleur (rendement)}}
+\newcommand{\DflagLossChart}{1}
+\newcommand{\DflagPvgis}{1}
+\newcommand{\DpvgisEy}{5\,035}
+\newcommand{\DpvgisHiy}{1\,476}
+\newcommand{\DpvgisSpec}{1\,144}
+\newcommand{\DpvgisSource}{PVGIS-SARAH2}
+\newcommand{\DpvgisYears}{2005–2020}
+\newcommand{\DpvgisRows}{Jan & 130 & 37,6 & 11,9 \\
+Fév & 269 & 74,8 & 35,9 \\
+Mar & 437 & 122,3 & 46,1 \\
+Avr & 519 & 148,7 & 56,6 \\
+Mai & 629 & 183,1 & 63,3 \\
+Juin & 688 & 205,8 & 41,9 \\
+Juil & 726 & 219,6 & 36,2 \\
+Aoû & 627 & 188,6 & 27,0 \\
+Sep & 477 & 140,2 & 30,1 \\
+Oct & 297 & 85,6 & 36,7 \\
+Nov & 165 & 47,4 & 29,0 \\
+Déc & 71 & 22,1 & 5,9 \\}
+\newcommand{\DpvgisDeviation}{-47~\%}
+\newcommand{\DflagPvgisGap}{1}
+\newcommand{\DflagStale}{0}
+\newcommand{\DstaleMsg}{}

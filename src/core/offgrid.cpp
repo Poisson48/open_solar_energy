@@ -196,7 +196,7 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
 
     const auto wx = SolarMath::weatherFromVariant(weather);
 
-    const QString energyMode = input.value(QStringLiteral("energyMode"), QStringLiteral("fast")).toString();
+    const QString energyMode = input.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString();
     const QVariantMap hourlyWx = input.value(QStringLiteral("hourlyWeatherData")).toMap();
     const bool studyYield = energyMode == QLatin1String("study")
                             && hourlyWx.value(QStringLiteral("ghi")).toList().size() >= 24 * 30;

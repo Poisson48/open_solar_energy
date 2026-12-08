@@ -119,11 +119,12 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 - Simulation batterie avec SoC, taux d’autoconsommation, couverture
 - Graphiques : production PV vs consommation, SoC batterie, tableau horaire
 
-### Catalogue batteries EVShop
-- **80 références** embarquées : modules 24/48 V, modules HT, packs 350–800 V
-- Recherche par marque, tension, configuration, usage ; fiche détaillée avec chargeur, onduleur, BMS et protections
+### Catalogues batteries
+- **Catalogue EVShop : 80 références** embarquées : modules 24/48 V, modules HT, packs 350–800 V
+- **Catalogue rack 19" / empilable : 20 références** LiFePO4 48 V (15S) et 51,2 V (16S), avec règles de dimensionnement (courant DC, baie, busbar), compatibilité Victron et sourcing professionnel (Rexel prioritaire, prix entreprise HT ; voir §3 de la doc)
+- Recherche par marque, tension, configuration, source, usage ; fiche détaillée avec chargeur, onduleur, BMS et protections
 - **Compatibilité panneau / onduleur / batterie** : stringing, plage MPPT, ratio DC/AC, tension et chimie batterie ; les choix incompatibles restent possibles avec un avertissement explicite (pas de blocage)
-- Données et guide complet : [`docs/CATALOGUE-BATTERIES-EVSHOP.md`](docs/CATALOGUE-BATTERIES-EVSHOP.md)
+- Données et guides complets : [`docs/CATALOGUE-BATTERIES-EVSHOP.md`](docs/CATALOGUE-BATTERIES-EVSHOP.md) · [`docs/CATALOGUE-BATTERIES-RACK-48V.md`](docs/CATALOGUE-BATTERIES-RACK-48V.md)
 
 ### Recommandation onduleurs
 - Catalogue simplifié de 13 modèles (Fronius, SMA, Huawei, Solis, Growatt, GoodWe, Victron, Enphase, APsystems)
@@ -227,11 +228,12 @@ open_solar_energy/
 │   ├── net/           WeatherClient (Open-Meteo), NewsClient
 │   └── qml/           Hub, barre projet, onglets, dialogs
 ├── packaging/         Icônes
-├── data/              Données embarquées + catalogues EVShop / Rexel
+├── data/              Données embarquées + catalogues EVShop / Rexel / rack 48 V
 ├── docs/              Landing Pages + legacy-web/
-│   └── CATALOGUE-BATTERIES-EVSHOP.md   Catalogue 80 batteries EVShop + choix chargeur/onduleur
+│   ├── CATALOGUE-BATTERIES-EVSHOP.md   Catalogue 80 batteries EVShop + choix chargeur/onduleur
+│   └── CATALOGUE-BATTERIES-RACK-48V.md Catalogue 20 batteries rack/empilables + règles + sourcing pro
 ├── android/           Manifest + Platform.java
-├── scripts/           build, validate, scrapers catalogues EVShop / Rexel
+├── scripts/           build, validate, scrapers catalogues EVShop / Rexel, rendu catalogue rack
 ├── tests/core/        Qt Test (math / câbles / finance)
 └── .github/workflows/ CI + Release (APK + AppImage)
 ```
@@ -272,6 +274,7 @@ python3 scripts/update_rexel_catalog.py --dry-run --limit 2 --only panels
 - **Rexel** : fusionne par SKU dans `data/rexel_catalog/catalog.json`, préserve `notes`, `datasheetLocal`, `seeded` et les champs locaux, ajoute les nouveaux produits et marque les disparus `active: false`.
 - **Fiches PDF onduleurs Rexel** : `python3 scripts/download_rexel_inverter_datasheets.py --resolve-missing` télécharge les PDF dans `data/rexel_catalog/pdfs/` et met à jour l'index `inverter_datasheets.csv`.
 - **Caractéristiques électriques onduleurs** : `nice -n 19 ionice -c 3 python3 scripts/enrich_rexel_inverter_specs.py` remplit Vmax, plage MPPT, Imax, nombre de MPPT et plage batterie depuis les attributs Rexel et les PDF. Les deux scripts sont volontairement séparés pour ne pas saturer le PC.
+- **Catalogue rack 48 V** : curaté à la main (specs constructeur + offres pro), il n'est pas scrapé. Après édition de `data/rack_batteries/catalog.json` : `python3 scripts/render_rack_battery_catalog.py` régénère `docs/CATALOGUE-BATTERIES-RACK-48V.md` et le CSV ; `--check` valide le JSON et vérifie que les sorties sont à jour (utilisé en CI).
 - Un scan partiel (`--limit` / `--only`) ne désactive jamais le reste du catalogue.
 - Les fonctions réutilisables sont dans `scripts/update_evshop_battery_catalog.py` (`scrape_evshop_batteries`, `update_evshop_catalog`), `scripts/update_rexel_catalog.py` (`scrape_rexel_catalog`, `update_rexel_catalog`) et `scripts/update_all_catalogs.py` (`update_all`).
 

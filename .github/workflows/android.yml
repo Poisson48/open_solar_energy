@@ -24,11 +24,11 @@ on:
       version_name:
         description: "versionName APK"
         type: string
-        default: "2.0.114"
+        default: "2.0.115"
       version_code:
         description: "versionCode APK"
         type: string
-        default: "20114"
+        default: "20115"
 
 env:
   QT_VER: 6.8.2

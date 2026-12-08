@@ -149,9 +149,28 @@ OseTabPage {
     }
 
     function setValidated(v) {
-        root.locked = !!v
+        if (v) {
+            startValidation()
+        } else {
+            root.locked = false
+            saveLocation()
+            AppController.toast("Modification du lieu")
+        }
+    }
+
+    function startValidation() {
+        if (LocationPipeline.busy) return
         saveLocation()
-        AppController.toast(root.locked ? "Lieu validé" : "Modification du lieu")
+        root.locked = true
+        const form = Projects.currentProject.formState || {}
+        const peak = Number(form.Ppeak)
+            || Number(((Projects.currentProject.sizingResult || {}).best || {}).Ppeak)
+            || 3
+        const tilt = Number(terrainTilt.text) || Number(form.tilt) || 30
+        const az = Number(terrainAz.text) || Number(form.azimuth) || 0
+        LocationPipeline.start(Number(latField.text), Number(lonField.text),
+                               tilt, az, peak, 14)
+        AppController.toast("Validation du lieu — imports en cours…")
     }
 
     Component.onCompleted: loadFromProject()
@@ -202,6 +221,68 @@ OseTabPage {
 
     OseFormResults {
         Layout.fillWidth: true
+
+        Popup {
+            id: validationSplash
+            parent: Overlay.overlay
+            modal: true
+            closePolicy: Popup.NoAutoClose
+            anchors.centerIn: parent
+            width: Math.min((Overlay.overlay ? Overlay.overlay.width : 800) - 48, 520)
+            padding: 20
+            visible: LocationPipeline.busy
+            background: Rectangle {
+                color: Theme.surface
+                radius: Theme.radius * 2
+                border.color: Theme.outline
+            }
+            contentItem: ColumnLayout {
+                spacing: 12
+                Label {
+                    text: "Validation du lieu…"
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                    Layout.fillWidth: true
+                }
+                ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 100
+                    value: LocationPipeline.overallProgress
+                    indeterminate: LocationPipeline.overallProgress <= 0
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 13
+                    color: Theme.textDim
+                    text: (LocationPipeline.stepName || "Import…")
+                          + " — " + LocationPipeline.overallProgress + " %"
+                }
+                Repeater {
+                    model: LocationPipeline.stepResults
+                    delegate: RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Label {
+                            text: modelData.ok ? "✓" : "✗"
+                            color: modelData.ok ? Theme.primary : Theme.warning
+                            font.pixelSize: 14
+                            font.bold: true
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: modelData.ok ? Theme.text : Theme.warning
+                            text: modelData.name
+                                  + (modelData.ok ? "" : (" — " + (modelData.message || "échec")))
+                        }
+                    }
+                }
+            }
+        }
 
         OseCard {
             title: "Recherche"
@@ -292,6 +373,23 @@ OseTabPage {
                 }
             }
         }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            OseBtn {
+                text: root.locked ? "Modifier" : (Ui.isPhone ? "Valider" : "Valider le lieu")
+                kind: root.locked ? "outline" : "primary"
+                enabled: !LocationPipeline.busy
+                onClicked: root.setValidated(!root.locked)
+            }
+            OseBtn {
+                text: LocationPipeline.busy ? "…" : "Réimporter"
+                kind: "outline"
+                visible: root.locked
+                enabled: !LocationPipeline.busy
+                onClicked: root.startValidation()
+            }
+        }
         GridLayout {
             columns: 2
             Layout.fillWidth: true
@@ -348,168 +446,47 @@ OseTabPage {
             }
         }
 
-        Flow {
-            Layout.fillWidth: true
-            spacing: 8
-            OseBtn {
-                text: Terrain.busy ? "Relief…"
-                      : (root.terrainMatchesPlace ? "Réestimer pente" : "Estimer pente (DEM)")
-                kind: "outline"
-                enabled: !Terrain.busy
-                onClicked: {
-                    root.saveLocation()
-                    Terrain.estimate(Number(latField.text), Number(lonField.text))
-                }
-            }
-            Label {
-                width: Ui.isPhone ? parent.width : Math.max(120, parent.width - 220)
-                wrapMode: Text.WordWrap
-                color: root.terrainMatchesPlace ? Theme.textDim : Theme.warning
-                font.pixelSize: 12
-                text: root.terrainStatusText
-            }
-        }
-        Connections {
-            target: Terrain
-            function onFinished(ok) {
-                if (!ok) return
-                const r = Terrain.result || {}
-                const lat = Number(latField.text)
-                const lon = Number(lonField.text)
-                if (r.tilt !== undefined) terrainTilt.text = String(r.tilt)
-                if (r.azimuth !== undefined) terrainAz.text = String(r.azimuth)
-                const form = Projects.currentProject.formState || {}
-                const terrain = Object.assign({}, r, {
-                    lat: lat,
-                    lon: lon,
-                    ok: true,
-                    source: "open-meteo-dem"
-                })
-                Projects.updateCurrent({
-                    formState: Object.assign({}, form, {
-                        tilt: r.tilt,
-                        azimuth: r.azimuth,
-                        terrainElev: r.elevation
-                    }),
-                    terrain: terrain
-                })
-                AppController.toast("Pente enregistrée : " + r.tilt + "°")
-            }
-        }
-
-        Flow {
-            Layout.fillWidth: true
-            spacing: 8
-            OseBtn {
-                text: root.locked ? "Modifier" : (Ui.isPhone ? "Valider" : "Valider le lieu")
-                kind: root.locked ? "outline" : "primary"
-                onClicked: root.setValidated(!root.locked)
-            }
-            OseBtn {
-                text: Weather.busy ? "…"
-                      : (root.weatherMatchesPlace
-                         ? (Ui.isPhone ? "Open-Meteo ↻" : "Réimporter Open-Meteo")
-                         : "Open-Meteo")
-                enabled: !Weather.busy
-                onClicked: {
-                    root.saveLocation()
-                    Weather.fetchOpenMeteo(Number(latField.text), Number(lonField.text))
-                }
-            }
-            OseBtn {
-                text: Pvgis.busy ? "…"
-                      : (root.weatherMatchesPlace
-                         ? (Ui.isPhone ? "PVGIS ↻" : "Réimporter PVGIS")
-                         : "PVGIS")
-                kind: "outline"
-                enabled: !Pvgis.busy
-                onClicked: {
-                    root.saveLocation()
-                    Pvgis.fetch(Number(latField.text), Number(lonField.text),
-                                Number(terrainTilt.text), Number(terrainAz.text))
-                }
-            }
-            OseBtn {
-                text: Pvgis.busy ? "…" : (Ui.isPhone ? "PVcalc" : "Comparer PVcalc")
-                kind: "outline"
-                enabled: !Pvgis.busy
-                onClicked: {
-                    root.saveLocation()
-                    const form = Projects.currentProject.formState || {}
-                    const peak = Number(form.Ppeak)
-                        || Number(((Projects.currentProject.sizingResult || {}).best || {}).Ppeak)
-                        || 3
-                    const tilt = Number(terrainTilt.text) || Number(form.tilt) || 30
-                    const az = Number(terrainAz.text) || Number(form.azimuth) || 0
-                    Pvgis.fetchPvcalc(Number(latField.text), Number(lonField.text),
-                                      peak, tilt, az, 14)
-                }
-            }
-            OseBtn {
-                text: Weather.busy ? "…"
-                      : (Ui.isPhone ? "TMY horaire" : "Importer TMY horaire")
-                kind: "outline"
-                enabled: !Weather.busy
-                onClicked: {
-                    root.saveLocation()
-                    Weather.fetchOpenMeteoHourly(Number(latField.text), Number(lonField.text), 2020)
-                }
-            }
-        }
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 4
-            visible: Weather.busy || Pvgis.busy
+            spacing: 6
+            visible: !LocationPipeline.busy
+                     && (LocationPipeline.stepResults && LocationPipeline.stepResults.length > 0)
             ProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: 100
-                value: Weather.busy ? Weather.progressPct : 0
-                indeterminate: (Weather.busy && Weather.progressPct <= 0) || Pvgis.busy
+                value: LocationPipeline.overallProgress
+                indeterminate: LocationPipeline.busy && LocationPipeline.overallProgress <= 0
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: Theme.textDim
-                text: Weather.busy
-                      ? ((Weather.status || "Import météo…")
-                         + (Weather.progressPct > 0 ? (" — " + Weather.progressPct + " %") : ""))
-                      : (Pvgis.status || "PVGIS…")
+                text: LocationPipeline.busy
+                      ? ((LocationPipeline.stepName || "Import…")
+                         + " — " + LocationPipeline.overallProgress + " %")
+                      : "Import terminé"
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Label {
-                text: "Mode énergie"
-                color: Theme.textDim
-                font.pixelSize: 12
-            }
-            ComboBox {
-                id: energyModeBox
-                Layout.fillWidth: true
-                model: [
-                    { label: "Rapide (mensuel)", value: "fast" },
-                    { label: "Étude (horaire TMY)", value: "study" }
-                ]
-                textRole: "label"
-                valueRole: "value"
-                Component.onCompleted: {
-                    const m = (Projects.currentProject.formState || {}).energyMode || "fast"
-                    currentIndex = m === "study" ? 1 : 0
-                }
-                onActivated: {
-                    const form = Projects.currentProject.formState || {}
-                    Projects.updateCurrent({
-                        formState: Object.assign({}, form, {
-                            energyMode: energyModeBox.currentValue
-                        }),
-                        resultsFingerprint: ""
-                    })
-                    AppController.toast(energyModeBox.currentValue === "study"
-                                        ? "Mode étude — importez un TMY horaire"
-                                        : "Mode rapide (mensuel)")
+            Repeater {
+                model: LocationPipeline.stepResults
+                delegate: RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label {
+                        text: modelData.ok ? "✓" : "✗"
+                        color: modelData.ok ? Theme.primary : Theme.warning
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: modelData.ok ? Theme.text : Theme.warning
+                        text: modelData.name
+                              + (modelData.ok ? "" : (" — " + (modelData.message || "échec")))
+                    }
                 }
             }
         }
@@ -532,11 +509,12 @@ OseTabPage {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            visible: !!(Pvgis.lastPvcalc && Pvgis.lastPvcalc.ok)
+            visible: !!(Projects.currentProject.pvgisPvcalc
+                         && Projects.currentProject.pvgisPvcalc.ok)
             color: Theme.text
             font.pixelSize: 13
             text: {
-                const p = Pvgis.lastPvcalc || {}
+                const p = Projects.currentProject.pvgisPvcalc || {}
                 if (!p.ok) return ""
                 const ours = (Projects.currentProject.gridResult || {}).E_annual
                     || ((Projects.currentProject.sizingResult || {}).best || {}).E_annual
@@ -552,76 +530,71 @@ OseTabPage {
                 return s
             }
         }
-        Connections {
-            target: Pvgis
-            function onPvcalcFinished(ok) {
-                if (ok) {
-                    const elev = Number(Pvgis.lastPvcalc.elevation) || 0
-                    const loc = Object.assign({}, Projects.currentProject.location || {},
-                                             elev > 0 ? { alt: elev } : {})
-                    Projects.updateCurrent({
-                        pvgisPvcalc: Pvgis.lastPvcalc,
-                        location: loc
-                    })
-                    AppController.toast(Pvgis.status)
-                } else
-                    AppController.toast(Pvgis.status || "PVcalc échoué", 4000)
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            visible: !!(Projects.currentProject.weatherCrossCheck
+                         && (Projects.currentProject.weatherCrossCheck.openMeteoAnnualKwh
+                             || Projects.currentProject.weatherCrossCheck.pvgisAnnualKwh))
+            color: (Projects.currentProject.weatherCrossCheck
+                    && Projects.currentProject.weatherCrossCheck.ok) ? Theme.textDim : Theme.warning
+            font.pixelSize: 12
+            text: {
+                const c = Projects.currentProject.weatherCrossCheck || {}
+                let s = "Cohérence météo : Open-Meteo "
+                        + (c.openMeteoAnnualKwh !== undefined ? c.openMeteoAnnualKwh : "?")
+                        + " kWh/m² · PVGIS "
+                        + (c.pvgisAnnualKwh !== undefined ? c.pvgisAnnualKwh : "?")
+                        + " kWh/m² · TMY "
+                        + (c.hourlyAnnualKwh !== undefined ? c.hourlyAnnualKwh : "?")
+                        + " kWh/m²"
+                if (c.maxDeltaPct !== undefined)
+                    s += " · écart max " + c.maxDeltaPct + " %"
+                if (c.warnings && c.warnings.length)
+                    s += " ⚠ " + c.warnings.join(" ; ")
+                return s
             }
         }
+        Connections {
+            target: LocationPipeline
+            function onFinished(ok, results) {
+                const r = results || {}
+                const patch = {}
+                if (r.weatherData !== undefined) patch.weatherData = r.weatherData
+                if (r.weatherMeta !== undefined) patch.weatherMeta = r.weatherMeta
+                if (r.hourlyWeatherData !== undefined) patch.hourlyWeatherData = r.hourlyWeatherData
+                if (r.pvgisWeatherData !== undefined) patch.pvgisWeatherData = r.pvgisWeatherData
+                if (r.pvgisWeatherMeta !== undefined) patch.pvgisWeatherMeta = r.pvgisWeatherMeta
+                if (r.pvgisPvcalc !== undefined) patch.pvgisPvcalc = r.pvgisPvcalc
+                if (r.weatherCrossCheck !== undefined) patch.weatherCrossCheck = r.weatherCrossCheck
 
-        Connections {
-            target: Weather
-            function onFinished(ok) {
-                if (!ok) return
-                // Import horaire : géré par onHourlyFinished
-                if ((Weather.meta && Weather.meta.source) === "open-meteo-hourly")
-                    return
-                const lat = Number(latField.text)
-                const lon = Number(lonField.text)
-                const meta = Object.assign({}, Weather.meta || {}, {
-                    source: (Weather.meta && Weather.meta.source) || "open-meteo",
-                    lat: lat,
-                    lon: lon
-                })
-                Projects.updateCurrent({ weatherData: Weather.weatherData, weatherMeta: meta })
-                AppController.toast("Météo Open-Meteo enregistrée")
-            }
-            function onHourlyFinished(ok) {
-                if (!ok) {
-                    AppController.toast(Weather.status || "Import TMY échoué", 4000)
-                    return
-                }
-                const lat = Number(latField.text)
-                const lon = Number(lonField.text)
-                Projects.updateCurrent({
-                    weatherData: Weather.weatherData,
-                    weatherMeta: Object.assign({}, Weather.meta || {}, {
-                        source: "open-meteo-hourly",
-                        lat: lat,
-                        lon: lon
-                    }),
-                    hourlyWeatherData: Weather.hourlyWeatherData,
-                    formState: Object.assign({}, Projects.currentProject.formState || {}, {
-                        energyMode: "study"
+                const form = Object.assign({}, Projects.currentProject.formState || {})
+                if (r.terrain !== undefined) {
+                    const t = r.terrain
+                    if (t.tilt !== undefined) { terrainTilt.text = String(t.tilt); form.tilt = t.tilt }
+                    if (t.azimuth !== undefined) { terrainAz.text = String(t.azimuth); form.azimuth = t.azimuth }
+                    if (t.elevation !== undefined) form.terrainElev = t.elevation
+                    patch.terrain = Object.assign({}, t, {
+                        lat: Number(latField.text), lon: Number(lonField.text),
+                        ok: true, source: "open-meteo-dem"
                     })
-                })
-                energyModeBox.currentIndex = 1
-                AppController.toast("TMY horaire OK — mode étude activé")
-            }
-        }
-        Connections {
-            target: Pvgis
-            function onFinished(ok) {
-                if (!ok) return
-                Projects.updateCurrent({
-                    weatherData: Pvgis.weatherData,
-                    weatherMeta: {
-                        source: "pvgis",
-                        lat: Number(latField.text),
-                        lon: Number(lonField.text)
-                    }
-                })
-                AppController.toast("Météo PVGIS enregistrée")
+                }
+                form.energyMode = "study"
+                patch.formState = form
+
+                const loc = Object.assign({}, Projects.currentProject.location || {}, { locked: ok })
+                if (r.pvgisPvcalc && r.pvgisPvcalc.ok) {
+                    const elev = Number(r.pvgisPvcalc.elevation) || 0
+                    if (elev > 0) loc.alt = elev
+                }
+                patch.location = loc
+                root.locked = ok
+                Projects.updateCurrent(patch)
+
+                if (ok)
+                    AppController.toast("Lieu validé — données importées et enregistrées")
+                else
+                    AppController.toast("Validation partielle — voir les étapes en échec", 5000)
             }
         }
         Connections {

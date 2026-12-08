@@ -150,7 +150,7 @@ OseTabPage {
             monthlyLoss: site.monthlyLoss || [],
             halfHourlyKeep: site.halfHourlyKeep || [],
             annualLossPct: site.annualLossPct || 0,
-            energyMode: form.energyMode || "fast",
+            energyMode: form.energyMode || "study",
             hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
             lossTree: form.lossTree || undefined,
             losses: Number(form.losses !== undefined ? form.losses : 14),

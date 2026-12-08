@@ -65,6 +65,7 @@ private:
     void ensureDemoSeeds();
     static QJsonObject normalizePanel(const QJsonObject& raw);
     static QJsonObject normalizeInverter(const QJsonObject& raw);
+    static QJsonObject normalizeRackBattery(const QJsonObject& raw);
     static bool isRealInverter(const QJsonObject& inv);
     static bool matchTokens(const QString& hay, const QString& query);
     QVariantList mergePanels() const;

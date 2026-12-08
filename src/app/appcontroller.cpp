@@ -47,6 +47,7 @@ AppController::AppController(QObject* parent) : QObject(parent)
     m_geocode = new ose::GeocodeClient(this);
     m_pvgis = new ose::PvgisClient(this);
     m_terrain = new ose::TerrainClient(this);
+    m_locationPipeline = new ose::LocationValidationPipeline(m_weather, m_pvgis, m_terrain, this);
     m_pipeline = new ose::ProjectPipeline(this);
     m_layout3d = new ose::Layout3D(this);
     m_layoutRoofs = new ose::LayoutRoofs(this);
@@ -453,7 +454,7 @@ QVariantMap AppController::refreshStaleResults()
             {QStringLiteral("monthlyLoss"), site.value(QStringLiteral("monthlyLoss"))},
             {QStringLiteral("annualLossPct"), site.value(QStringLiteral("annualLossPct"), 0)},
             {QStringLiteral("halfHourlyKeep"), site.value(QStringLiteral("halfHourlyKeep"))},
-            {QStringLiteral("energyMode"), form.value(QStringLiteral("energyMode"), QStringLiteral("fast"))},
+            {QStringLiteral("energyMode"), form.value(QStringLiteral("energyMode"), QStringLiteral("study"))},
             {QStringLiteral("hourlyWeatherData"), project.value(QStringLiteral("hourlyWeatherData"))},
             {QStringLiteral("useElectricalShade"),
              form.value(QStringLiteral("energyMode")).toString() == QLatin1String("study")},

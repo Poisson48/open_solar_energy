@@ -380,9 +380,7 @@ OseTabPage {
         return id
     }
 
-    function applyRoofOrientation() {
-        const tilt = Number(panelTiltField.text)
-        const az = Number(root.roofAzimuth) || 0
+    function applyRoofGeometry(tilt, az, updatePositions) {
         const form = Projects.currentProject.formState || {}
         const site = Projects.currentProject.siteSurvey || {}
         const line = siteMap.hasLine ? {
@@ -402,69 +400,89 @@ OseTabPage {
             tilt: tilt,
             azimuth: az
         })
-        const r = LayoutRoofs.getActiveRoof(st)
-        if (r && r.positions && r.positions.length) {
-            const pw = Number(r.panelW) || 1.13
-            const ph = Number(r.panelH) || 1.76
-            const rows = Math.max(1, Number(r.rows) || 1)
-            const gapZ = Number(r.gapZ !== undefined ? r.gapZ : r.gap) || 0.03
-            const mount = Number(r.mountHeight !== undefined ? r.mountHeight : 0.08)
-            const t = tilt * Math.PI / 180
-            const cosT = Math.cos(t)
-            const sinT = Math.sin(t)
-            const arrayAlong = rows * ph + (rows - 1) * gapZ
-            const clear = mount + (arrayAlong / 2) * sinT
-            const next = []
-            for (let i = 0; i < r.positions.length; ++i) {
-                const p = Object.assign({}, r.positions[i])
-                let along = Number(p.along)
-                if (isNaN(along)) {
-                    if (Math.abs(cosT) >= 1e-6)
-                        along = (Number(p.z) || 0) / cosT
-                    else if (Math.abs(sinT) >= 1e-6)
-                        along = ((Number(p.y) || clear) - clear) / sinT
-                    else
-                        along = Number(p.z) || 0
+        if (updatePositions) {
+            const r = LayoutRoofs.getActiveRoof(st)
+            if (r && r.positions && r.positions.length) {
+                const pw = Number(r.panelW) || 1.13
+                const ph = Number(r.panelH) || 1.76
+                const rows = Math.max(1, Number(r.rows) || 1)
+                const gapZ = Number(r.gapZ !== undefined ? r.gapZ : r.gap) || 0.03
+                const mount = Number(r.mountHeight !== undefined ? r.mountHeight : 0.08)
+                const t = tilt * Math.PI / 180
+                const cosT = Math.cos(t)
+                const sinT = Math.sin(t)
+                const arrayAlong = rows * ph + (rows - 1) * gapZ
+                const clear = mount + (arrayAlong / 2) * sinT
+                const next = []
+                for (let i = 0; i < r.positions.length; ++i) {
+                    const p = Object.assign({}, r.positions[i])
+                    let along = Number(p.along)
+                    if (isNaN(along)) {
+                        if (Math.abs(cosT) >= 1e-6)
+                            along = (Number(p.z) || 0) / cosT
+                        else if (Math.abs(sinT) >= 1e-6)
+                            along = ((Number(p.y) || clear) - clear) / sinT
+                        else
+                            along = Number(p.z) || 0
+                    }
+                    p.along = along
+                    p.z = along * cosT
+                    p.y = along * sinT + clear
+                    p.tilt = tilt
+                    p.yaw = 0
+                    if (p.w === undefined)
+                        p.w = pw
+                    if (p.h === undefined)
+                        p.h = ph
+                    next.push(p)
                 }
-                p.along = along
-                p.z = along * cosT
-                p.y = along * sinT + clear
-                p.tilt = tilt
-                p.yaw = 0
-                if (p.w === undefined)
-                    p.w = pw
-                if (p.h === undefined)
-                    p.h = ph
-                next.push(p)
+                st = LayoutRoofs.updateRoof(st, activeId, { positions: next })
             }
-            st = LayoutRoofs.updateRoof(st, activeId, { positions: next })
         }
 
         layoutRoofs = st
+        const formPatch = { azimuth: az }
+        const sitePatch = {
+            points: root.points,
+            obstacles: root.obstacles,
+            compassOffset: Number(compass.text),
+            roofLine: line,
+            monthlyLoss: (shadeResult.monthly || site.monthlyLoss),
+            halfHourlyKeep: (shadeResult.halfHourlyKeep || site.halfHourlyKeep),
+            annualLossPct: (shadeResult.annualLossPct !== undefined
+                            ? shadeResult.annualLossPct : site.annualLossPct)
+        }
+        if (updatePositions) {
+            formPatch.tilt = tilt
+            sitePatch.slope = tilt
+        }
         Projects.updateCurrent({
-            formState: Object.assign({}, form, {
-                tilt: tilt,
-                azimuth: az
-            }),
+            formState: Object.assign({}, form, formPatch),
             layout: st,
-            siteSurvey: Object.assign({}, site, {
-                points: root.points,
-                obstacles: root.obstacles,
-                slope: tilt,
-                compassOffset: Number(compass.text),
-                roofLine: line,
-                monthlyLoss: (shadeResult.monthly || site.monthlyLoss),
-                halfHourlyKeep: (shadeResult.halfHourlyKeep || site.halfHourlyKeep),
-                annualLossPct: (shadeResult.annualLossPct !== undefined
-                                ? shadeResult.annualLossPct : site.annualLossPct)
-            })
+            siteSurvey: Object.assign({}, site, sitePatch)
         })
-        slope.text = String(tilt)
         syncSiteScene()
-        AppController.toast("Orientation appliquée : tilt " + tilt + "° · azimut "
-                            + Math.round(az * 10) / 10 + "° → Implantation")
-        AppController.autoSave("Orientation toiture carte — tilt " + tilt
-                               + "° / az " + Math.round(az))
+    }
+
+    /** Lâcher du tracé : applique automatiquement l'azimut (le tilt reste manuel). */
+    function applyRoofAzimuthAuto() {
+        if (syncing) return
+        const az = Number(root.roofAzimuth) || 0
+        const tilt = Number(panelTiltField.text) || 30
+        applyRoofGeometry(tilt, az, false)
+        AppController.toast("Azimut appliqué : " + Math.round(az * 10) / 10 + "°")
+        AppController.autoSave("Orientation toiture — azimut " + Math.round(az) + "°")
+    }
+
+    /** Inclinaison panneaux saisie manuellement (toiture / ombrière). */
+    function applyRoofTilt() {
+        if (syncing) return
+        const tilt = Number(panelTiltField.text)
+        const az = Number(root.roofAzimuth) || 0
+        applyRoofGeometry(tilt, az, true)
+        slope.text = String(tilt)
+        AppController.toast("Inclinaison appliquée : " + tilt + "°")
+        AppController.autoSave("Inclinaison panneaux — " + tilt + "°")
     }
 
     property real _lastBearingNorth: 0
@@ -597,47 +615,23 @@ OseTabPage {
 
         OseCard {
             title: "Carte 2D — orientation toiture"
-            hint: "Vue satellite : tracez une flèche du faîtage vers l’égout (sens de la pente = face des panneaux). Puis précisez l’inclinaison."
+            hint: "Vue satellite zoomée sur le lieu : tracez une flèche du faîtage vers l’égout. L’azimut est appliqué automatiquement ; l’inclinaison se règle manuellement."
 
             Flow {
                 Layout.fillWidth: true
                 spacing: 6
                 OseBtn {
-                    text: siteMap.interactionMode === "line" ? "Mode tracé actif" : "Tracer la ligne"
+                    text: siteMap.interactionMode === "line"
+                          ? "Tracé en cours…"
+                          : (root.hasRoofLine ? "Modifier" : "Tracer")
                     kind: siteMap.interactionMode === "line" ? "primary" : "outline"
                     onClicked: {
                         siteMap.interactionMode = "line"
                         siteMap.mapLayer = "sat"
-                        AppController.toast("Glissez sur la carte : A → B = sens de la pente", 3500)
+                        AppController.toast(root.hasRoofLine
+                                            ? "Retracez : faîtage → égout"
+                                            : "Glissez : faîtage → égout (sens de la pente)", 3500)
                     }
-                }
-                OseBtn {
-                    text: "Déplacer la carte"
-                    kind: "outline"
-                    onClicked: siteMap.interactionMode = "pan"
-                }
-                OseBtn {
-                    text: "Effacer la ligne"
-                    kind: "flat"
-                    enabled: siteMap.hasLine || root.hasRoofLine
-                    onClicked: {
-                        siteMap.clearRoofLine()
-                        root.hasRoofLine = false
-                        const site = Projects.currentProject.siteSurvey || {}
-                        const next = Object.assign({}, site)
-                        delete next.roofLine
-                        Projects.updateCurrent({ siteSurvey: next })
-                    }
-                }
-                OseBtn {
-                    text: "Satellite"
-                    kind: siteMap.mapLayer === "sat" ? "primary" : "outline"
-                    onClicked: siteMap.mapLayer = "sat"
-                }
-                OseBtn {
-                    text: "Plan"
-                    kind: siteMap.mapLayer === "map" ? "primary" : "outline"
-                    onClicked: siteMap.mapLayer = "map"
                 }
             }
 
@@ -646,15 +640,21 @@ OseTabPage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Ui.mapHeight
                 mapLayer: "sat"
-                showPin: true
+                showPin: false
+                lockLocation: true
                 interactionMode: "pan"
-                zoom: 18
+                zoom: 19
                 Component.onCompleted: {
                     const loc = Projects.currentProject.location || {}
                     setLocation(loc.lat || 43.6045, loc.lon || 1.444, true)
-                    zoom = 18
+                    zoom = 19
                 }
                 onRoofLineChanged: (lat1, lon1, lat2, lon2) => root.onRoofLine(lat1, lon1, lat2, lon2)
+                onRoofLineCommitted: {
+                    root.onRoofLine(lat1, lon1, lat2, lon2)
+                    root.applyRoofAzimuthAuto()
+                    siteMap.interactionMode = "pan"
+                }
             }
 
             GridLayout {
@@ -663,7 +663,7 @@ OseTabPage {
                 columnSpacing: 12
                 rowSpacing: 8
                 visible: root.hasRoofLine
-                Label { text: "Azimut calculé (0=Sud)"; color: Theme.textDim }
+                Label { text: "Azimut appliqué (0=Sud)"; color: Theme.textDim }
                 Label {
                     text: (Math.round(root.roofAzimuth * 10) / 10) + " °"
                     font.weight: Font.DemiBold
@@ -676,28 +676,13 @@ OseTabPage {
                           : (Math.round(root.roofLineLenM * 100) / 100 + " m")
                     color: Theme.text
                 }
-                Label { text: "Inclinaison panneaux"; color: Theme.textDim }
+                Label { text: "Inclinaison panneaux (manuelle)"; color: Theme.textDim }
                 OseInputUnit {
                     id: panelTiltField
                     text: "30"
                     unit: "°"
                     Layout.fillWidth: true
-                }
-            }
-
-            RowLayout {
-                visible: root.hasRoofLine
-                Layout.fillWidth: true
-                OseBtn {
-                    text: "Appliquer tilt + azimut au projet"
-                    onClicked: root.applyRoofOrientation()
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: Theme.fontSizeCaption
-                    color: Theme.textDim
-                    text: "Met à jour Dim. / Hors réseau / Implantation / Devis."
+                    onEditingFinished: root.applyRoofTilt()
                 }
             }
 
@@ -707,8 +692,9 @@ OseTabPage {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeCaption
                 color: Theme.textDim
-                text: "Astuce : zoomez sur le bâtiment en Satellite, activez « Tracer la ligne », "
-                      + "puis tirez du haut de pente vers le bas (direction où regardent les panneaux)."
+                text: "Zoomez au besoin, puis « Tracer » : tirez du faîtage vers l’égout "
+                      + "(sens de la pente). L’azimut est appliqué automatiquement ; "
+                      + "l’inclinaison se saisit manuellement."
             }
 
             Connections {

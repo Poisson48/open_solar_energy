@@ -190,7 +190,7 @@ OseTabPage {
         Qt.callLater(function() {
             try {
                 const losses = Number(b.form["og2-losses"] || b.form["inp-losses"] || b.form.losses || 14)
-                const energyMode = b.form.energyMode || "fast"
+                const energyMode = b.form.energyMode || "study"
                 const hourly = Projects.currentProject.hourlyWeatherData || {}
                 const keep = b.site.halfHourlyKeep || []
                 const params = {
@@ -242,7 +242,7 @@ OseTabPage {
         Qt.callLater(function() {
             try {
                 const losses = Number(b.form["og2-losses"] || b.form["inp-losses"] || b.form.losses || 14)
-                const energyMode = b.form.energyMode || "fast"
+                const energyMode = b.form.energyMode || "study"
                 const hourly = Projects.currentProject.hourlyWeatherData || {}
                 const keep = b.site.halfHourlyKeep || []
                 horizonResult = Horizon.simulate({

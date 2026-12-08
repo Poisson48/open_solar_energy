@@ -8,6 +8,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -218,25 +219,119 @@ void CatalogStore::loadBundledRexel()
     }
 }
 
+QJsonObject CatalogStore::normalizeRackBattery(const QJsonObject& raw)
+{
+    QJsonObject o = raw;
+    if (o.value(QStringLiteral("id")).toString().isEmpty()) {
+        QString slug = QStringLiteral("%1_%2")
+                           .arg(o.value(QStringLiteral("brand")).toString(),
+                                o.value(QStringLiteral("model")).toString())
+                           .toLower();
+        slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), QStringLiteral("_"));
+        o.insert(QStringLiteral("id"), QStringLiteral("rack_") + slug);
+    }
+    o.insert(QStringLiteral("source"), QStringLiteral("rack"));
+
+    if (!o.contains(QStringLiteral("energy_usable_kwh"))) {
+        const double kwh = o.value(QStringLiteral("energy_kwh")).toDouble();
+        const double dod = o.value(QStringLiteral("dod_pct")).toDouble();
+        if (kwh > 0.0 && dod > 0.0)
+            o.insert(QStringLiteral("energy_usable_kwh"),
+                     std::round(kwh * dod / 100.0 * 100.0) / 100.0);
+    }
+
+    // Meilleure offre chiffrée : HT d'abord, sinon TTC, au prix le plus bas.
+    const QJsonArray offers = o.value(QStringLiteral("sourcing")).toObject()
+                                  .value(QStringLiteral("offres")).toArray();
+    QJsonObject bestHt, bestTtc, firstWithUrl;
+    auto better = [](const QJsonObject& candidate, const QJsonObject& current) {
+        if (current.isEmpty())
+            return true;
+        return candidate.value(QStringLiteral("prix_eur")).toDouble()
+               < current.value(QStringLiteral("prix_eur")).toDouble();
+    };
+    for (const QJsonValue& v : offers) {
+        const QJsonObject offer = v.toObject();
+        if (firstWithUrl.isEmpty()
+            && !offer.value(QStringLiteral("url")).toString().isEmpty())
+            firstWithUrl = offer;
+        const double price = offer.value(QStringLiteral("prix_eur")).toDouble();
+        if (price <= 0.0)
+            continue;
+        const QString type = offer.value(QStringLiteral("type_prix")).toString();
+        if (type == QLatin1String("HT")) {
+            if (better(offer, bestHt))
+                bestHt = offer;
+        } else if (type == QLatin1String("TTC")) {
+            if (better(offer, bestTtc))
+                bestTtc = offer;
+        }
+    }
+    const QJsonObject best = !bestHt.isEmpty() ? bestHt : bestTtc;
+    const double price = best.value(QStringLiteral("prix_eur")).toDouble();
+    if (price > 0.0) {
+        o.insert(QStringLiteral("price_eur"), price);
+        o.insert(QStringLiteral("price_type"), best.value(QStringLiteral("type_prix")));
+        o.insert(QStringLiteral("price_source"), best.value(QStringLiteral("fournisseur")));
+        o.insert(QStringLiteral("url"), best.value(QStringLiteral("url")));
+        const double kwh = o.value(QStringLiteral("energy_kwh")).toDouble();
+        if (kwh > 0.0)
+            o.insert(QStringLiteral("eur_per_kwh"), std::round(price / kwh * 10.0) / 10.0);
+        const double usable = o.value(QStringLiteral("energy_usable_kwh")).toDouble();
+        if (usable > 0.0)
+            o.insert(QStringLiteral("eur_per_kwh_usable"),
+                     std::round(price / usable * 10.0) / 10.0);
+    } else if (!firstWithUrl.isEmpty()) {
+        o.insert(QStringLiteral("url"), firstWithUrl.value(QStringLiteral("url")));
+    }
+    const QString dispo = best.value(QStringLiteral("disponibilite")).toString();
+    o.insert(QStringLiteral("stock_status"),
+             dispo.isEmpty()
+                 ? (price > 0.0 ? QStringLiteral("prix pro relevé") : QStringLiteral("sur devis"))
+                 : dispo);
+    o.insert(QStringLiteral("offres_count"), offers.size());
+
+    QStringList protocols;
+    for (const QJsonValue& v : o.value(QStringLiteral("bus_protocols")).toArray())
+        protocols << v.toString();
+    if (!protocols.isEmpty())
+        o.insert(QStringLiteral("bus_protocols_label"), protocols.join(QStringLiteral(" / ")));
+    return o;
+}
+
 void CatalogStore::loadBundledBatteries()
 {
     m_catalogBatteries = QJsonArray{};
-    QFile f(QStringLiteral(":/data/evshop_batteries/catalog.json"));
-    if (!f.open(QIODevice::ReadOnly))
-        return;
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (!doc.isObject())
-        return;
-    const QJsonArray items = doc.object().value(QStringLiteral("items")).toArray();
-    for (const QJsonValue& v : items) {
-        QJsonObject o = v.toObject();
-        if (o.value(QStringLiteral("active")).isBool()
-            && !o.value(QStringLiteral("active")).toBool())
+    struct Bundle {
+        QString path;
+        QString source;
+        bool rack;
+    };
+    const QList<Bundle> bundles = {
+        {QStringLiteral(":/data/evshop_batteries/catalog.json"),
+         QStringLiteral("evshop"), false},
+        {QStringLiteral(":/data/rack_batteries/catalog.json"),
+         QStringLiteral("rack"), true},
+    };
+    for (const Bundle& bundle : bundles) {
+        QFile f(bundle.path);
+        if (!f.open(QIODevice::ReadOnly))
             continue;
-        if (o.value(QStringLiteral("name")).toString().isEmpty())
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        if (!doc.isObject())
             continue;
-        o.insert(QStringLiteral("source"), QStringLiteral("evshop"));
-        m_catalogBatteries.append(o);
+        const QJsonArray items = doc.object().value(QStringLiteral("items")).toArray();
+        for (const QJsonValue& v : items) {
+            QJsonObject o = bundle.rack ? normalizeRackBattery(v.toObject()) : v.toObject();
+            if (o.value(QStringLiteral("active")).isBool()
+                && !o.value(QStringLiteral("active")).toBool())
+                continue;
+            if (o.value(QStringLiteral("name")).toString().isEmpty())
+                continue;
+            if (!bundle.rack)
+                o.insert(QStringLiteral("source"), bundle.source);
+            m_catalogBatteries.append(o);
+        }
     }
 }
 
@@ -584,6 +679,16 @@ QVariantList CatalogStore::searchBatteries(const QString& query) const
         QStringList notes;
         for (const QVariant& n : b.value(QStringLiteral("notes")).toList())
             notes << n.toString();
+        QStringList protocols;
+        for (const QVariant& p : b.value(QStringLiteral("bus_protocols")).toList())
+            protocols << p.toString();
+        QStringList suppliers;
+        const QVariantMap sourcing = b.value(QStringLiteral("sourcing")).toMap();
+        for (const QVariant& offer : sourcing.value(QStringLiteral("offres")).toList()) {
+            const QVariantMap om = offer.toMap();
+            suppliers << om.value(QStringLiteral("fournisseur")).toString()
+                      << om.value(QStringLiteral("note")).toString();
+        }
         const QString hay = QStringList{
             b.value(QStringLiteral("name")).toString(),
             b.value(QStringLiteral("brand")).toString(),
@@ -597,6 +702,12 @@ QVariantList CatalogStore::searchBatteries(const QString& query) const
             b.value(QStringLiteral("charger")).toString(),
             b.value(QStringLiteral("inverter")).toString(),
             b.value(QStringLiteral("battery_emulator")).toString(),
+            b.value(QStringLiteral("topology")).toString(),
+            b.value(QStringLiteral("victron_compat")).toString(),
+            b.value(QStringLiteral("price_type")).toString(),
+            b.value(QStringLiteral("price_source")).toString(),
+            protocols.join(QLatin1Char(' ')),
+            suppliers.join(QLatin1Char(' ')),
             notes.join(QLatin1Char(' ')),
         }.join(QLatin1Char(' '));
         if (matchTokens(hay, query))

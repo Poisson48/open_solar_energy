@@ -1,7 +1,7 @@
 set(OSE_WARN_FLAGS -Wall -Wextra -Wpedantic -Wno-unused-parameter)
 
-set(OSE_VERSION_NAME "2.0.114" CACHE STRING "Version affichée")
-set(OSE_VERSION_CODE "20114" CACHE STRING "versionCode Android")
+set(OSE_VERSION_NAME "2.0.115" CACHE STRING "Version affichée")
+set(OSE_VERSION_CODE "20115" CACHE STRING "versionCode Android")
 
 # OpenSSL : KDAB prebuilts sur Android, système ailleurs
 if(ANDROID)
@@ -74,6 +74,7 @@ add_library(applib STATIC
     net/geocode_client.cpp
     net/pvgis_client.cpp
     net/terrain_client.cpp
+    net/location_validation_pipeline.cpp
     net/osm_tile_provider.cpp
     ../third_party/qrcodegen/qrcodegen.cpp
 )
@@ -129,6 +130,7 @@ set(OSE_ASSET_FILES
     "${CMAKE_SOURCE_DIR}/data/demo_weather.json"
     "${CMAKE_SOURCE_DIR}/data/rexel_catalog/catalog.json"
     "${CMAKE_SOURCE_DIR}/data/evshop_batteries/catalog.json"
+    "${CMAKE_SOURCE_DIR}/data/rack_batteries/catalog.json"
 )
 qt_add_resources(applib "native_assets"
     PREFIX "/"
