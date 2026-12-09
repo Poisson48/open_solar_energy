@@ -17,7 +17,6 @@ QList<SyncGroupInfo> syncGroupCatalog()
         {QString::fromUtf8(SyncGroup::Sizing), QStringLiteral("Dimensionnement / matériel")},
         {QString::fromUtf8(SyncGroup::Consumption), QStringLiteral("Conso")},
         {QString::fromUtf8(SyncGroup::Results), QStringLiteral("Résultats")},
-        {QString::fromUtf8(SyncGroup::Quote), QStringLiteral("Devis")},
         {QString::fromUtf8(SyncGroup::History), QStringLiteral("Historique Git")},
     };
 }
@@ -47,9 +46,6 @@ QStringList syncGroupPaths(const QString& groupId)
                 QStringLiteral("hourlyYear"), QStringLiteral("horizonResult"),
                 QStringLiteral("cableResult"), QStringLiteral("resultsFingerprint"),
                 QStringLiteral("resultsBasis"), QStringLiteral("summary")};
-    if (groupId == QLatin1String(SyncGroup::Quote))
-        return {QStringLiteral("quoteLines"), QStringLiteral("quoteMeta"),
-                QStringLiteral("quoteExtraLines")};
     return {};
 }
 

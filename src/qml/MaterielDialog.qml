@@ -234,6 +234,10 @@ Dialog {
             AppController.toast("Sélectionnez un élément", 2500)
             return
         }
+        if (!Projects.currentId) {
+            AppController.toast("Ouvrez un projet pour utiliser ce matériel", 3500)
+            return
+        }
         const form = Projects.currentProject.formState || {}
         if (tab === 0) {
             const largeur = item.largeur || item.widthM || 1.134

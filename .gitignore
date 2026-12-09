@@ -85,3 +85,7 @@ build-android/
 
 # APK locaux versionnés (artefacts de build)
 opensolarenergy-*.apk
+
+# Artefacts locaux (audit, captures rapport)
+.audit-build/
+.tmp-rpt/

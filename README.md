@@ -82,17 +82,11 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 - Capacité batterie **saisie par l’utilisateur** (kWh brut) ; type = paramètres DoD / η / coût
 - Matrice de couverture (heatmap PV × batterie), jours de déficit, surplus mensuel
 
-### Devis professionnel
-- Onglet **Devis** dédié avec formulaire complet
-- Informations **installateur** (société, SIRET, RGE, adresse) sauvegardées en localStorage
-- Informations **client** (nom, société, adresse, téléphone, email)
-- Descriptif **chantier** (adresse, type de toiture, surface, inclinaison, azimut)
-- Import automatique des résultats du dimensionnement (puissance, production, CO₂)
-- **7 lignes de coût éditables** : panneaux, onduleur, fixations, câblage, main d’œuvre, démarches admin, divers
-- **3 taux de TVA** : 5,5 % (amélioration énergétique), 10 % (rénovation résidentielle), 20 % (neuf/pro)
-- Remise en pourcentage, validité en jours, notes libres
-- Aperçu instantané dans la page + **impression / export PDF** (mise en page A4)
-- Numéro de devis auto-généré, bloc signature client
+### Rapport d'étude
+- Onglet **Rapport** dédié : aperçu du projet, production prévisionnelle, analyse financière, configuration du système, bilan énergétique, diagramme des pertes, émissions de CO₂, annexe PVGIS et méthodologie
+- **Infos client** (nom, adresse, téléphone, email) pré-remplies dans le rapport
+- Aperçu instantané du PDF + **export PDF** (mise en page A4)
+- Le devis et les conditions commerciales relèvent de l'installateur (hors application)
 
 ### Données météo
 - **Import Open-Meteo** : API gratuite, CORS natif, moyenne 2020–2023
@@ -103,11 +97,11 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 ### Gestion de projets
 - **Hub au démarrage** : liste des projets (démo incluse), **sans ouverture automatique**
 - **Recherche** : filtre par nom de projet, client, localisation ou date
-- **Infos client** saisies à la création (nom, adresse, téléphone, email) — pré-remplies dans le devis
-- **Projet démo complet** : Enedis 30 min synthétique cohérent, HP/HC, devis, hors-réseau
+- **Infos client** saisies à la création (nom, adresse, téléphone, email) — pré-remplies dans le rapport
+- **Projet démo complet** : Enedis 30 min synthétique cohérent, HP/HC, rapport, hors-réseau
 - **Export fichier** : chaque projet exportable en `.json` / `.zip` (avec Enedis 30 min)
 - Sauvegarde locale (localStorage), pas de serveur requis
-- Capture de 60+ champs de formulaire + localisation + météo + devis
+- Capture de 60+ champs de formulaire + localisation + météo + rapport
 - Clonage pour comparer plusieurs scénarios (orientation, technologie batterie, surface…)
 - Export / import JSON (partage entre machines)
 - **Sync USB PC ↔ téléphone** : boutons Envoyer / Récupérer, sélection granulaire (ex. diagramme solaire seul), dossier `Documents/OpenSolarEnergy/sync/` (MTP) ; Bluetooth prévu ensuite
@@ -201,8 +195,11 @@ git tag -a v2.0.6 -m "Notes affichées dans l’app avant MAJ" && git push origi
 Le workflow **Release** construit l’APK Android **et** l’AppImage Linux Qt, puis les publie sur GitHub Releases.
 Le message du tag (partie avant `---`) devient le changelog affiché dans l’app.
 
-Clé de signature Android (une fois) : `bash scripts/make-release-key.sh` puis secrets GitHub
-`ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASS`.
+Les publications exigent deux signatures :
+- L’APK est signé avec le keystore Android historique (`ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASS`). Ne pas le remplacer : Android exige le même certificat pour une mise à jour sans désinstallation. Avec ADB, utiliser `adb install -r`, jamais `adb uninstall` ni `pm clear` pour contourner un refus.
+- Chaque paquet (APK et AppImage) est accompagné d’un fichier `.sig` Ed25519. Le workflow **Release** signe avec le secret `OSE_UPDATE_SIGNING_KEY` et vérifie contre la [clé publique intégrée](packaging/update-public-key.pem). Conserver une sauvegarde hors ligne de la clé privée ; elle ne doit jamais être committée.
+
+Vérifier manuellement un téléchargement avec le [script de vérification](scripts/update-signature.sh) et le fichier `.sig` placé à côté du paquet : `bash scripts/update-signature.sh verify VERSION PAQUET` (version sans `v`). À partir du premier build intégrant la clé publique, l’app refuse toute mise à jour sans signature valide. Les versions antérieures n’effectuent pas cette vérification elles-mêmes.
 
 ### Tests
 

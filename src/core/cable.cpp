@@ -94,6 +94,10 @@ QVariantMap CableCalc::calcSection(const QVariantMap& p) const
                                   ? p.value(QStringLiteral("maxDropPct")).toDouble()
                                   : (circuit == QLatin1String("dc") ? 1.0 : 1.5);
 
+    if (maxDropPct <= 0 || p.value(QStringLiteral("U_system")).toDouble() <= 0)
+        return {{QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("La tension et la chute maximale doivent être strictement positives.")}};
+
     double S_theory = 0;
     if (I > 0 && L > 0)
         S_theory = cfg.dropFactor * rho * L * I * cosPhi / (U_system * maxDropPct / 100.0);
@@ -107,18 +111,18 @@ QVariantMap CableCalc::calcSection(const QVariantMap& p) const
         args.insert(QStringLiteral("material"), material);
         args.insert(QStringLiteral("circuit"), circuit);
         const QVariantMap ev = evalSection(args);
-        const bool ok = ev.value(QStringLiteral("dropPct")).toDouble() <= maxDropPct + 1e-9;
+        const bool ok = s + 1e-9 >= S_theory;
         QVariantMap row = ev;
         row.insert(QStringLiteral("ok"), ok);
         table.append(row);
         if (recommended.isEmpty() && ok)
             recommended = row;
     }
-    if (recommended.isEmpty() && !table.isEmpty())
-        recommended = table.last().toMap();
-
-    return {{QStringLiteral("sectionTheory"), roundN(S_theory, 3)},
-            {QStringLiteral("sectionRecommended"), S_rec},
+    const bool feasible = !recommended.isEmpty();
+    return {{QStringLiteral("ok"), feasible},
+            {QStringLiteral("error"), feasible ? QString() : QStringLiteral("Aucune section standard ne respecte la chute de tension maximale ; étude spécifique nécessaire.")},
+            {QStringLiteral("sectionTheory"), roundN(S_theory, 3)},
+            {QStringLiteral("sectionRecommended"), feasible ? S_rec : 0.0},
             {QStringLiteral("maxDropPct"), maxDropPct},
             {QStringLiteral("material"), material},
             {QStringLiteral("circuit"), circuit},

@@ -1,0 +1,141 @@
+CB4Tech SAS                          514 Chemin de Gaujouse, 30480 Cendras • 04 66 07 24 19 • info@cb4tech.com
+
+CONDITIONS GÉNÉRALES DE VENTE (CGV)
+Étude, vente, installation et mise en service d’ombrières photovoltaïques, centrales au sol et
+solutions de stockage d’énergie
+
+Article 1 – Identification de l’entreprise et champ d’application
+Les présentes Conditions Générales de Vente (CGV) s’appliquent à toutes les prestations de vente, de
+fourniture, d’assemblage, d’installation, de paramétrage et de mise en service de systèmes solaires
+photovoltaïques (ombrières solaires de parking, centrales au sol, structures autonomes ou démontables,
+autoconsommation, revente de surplus, sites isolés ou systèmes hybrides avec stockage batterie)
+réalisées par la société CB4Tech, Société par Actions Simplifiée (SAS) au capital de 27 000,00 €,
+immatriculée au Registre du Commerce et des Sociétés de Nîmes sous le numéro 850 075 516 (SIRET :
+850 075 516 00011, N° TVA intracommunautaire : FR45850075516), dont le siège social est situé au 514
+Chemin de Gaujouse, 30480 Cendras, joignable par téléphone au 04 66 07 24 19 et par e-mail à
+info@cb4tech.com, ci-après dénommée « CB4Tech » ou « l’Installateur ».
+Les présentes CGV sont exclusivement destinées à une clientèle de professionnels (entreprises,
+exploitants agricoles, collectivités, associations agissant dans le cadre de leur activité). Toute signature de
+devis par le client (ci-après « le Client ») implique l’acceptation pleine, entière et sans réserve des
+présentes CGV, qui prévalent sur tout autre document, sauf accord écrit dérogatoire.
+
+Article 2 – Devis, étude technique préalable et validité
+2.1. Validité : Sauf mention contraire figurant sur le document, les devis établis par CB4Tech sont
+valables pendant une durée de 30 jours à compter de leur date d’émission.
+2.2. Visite et étude technique : L’établissement définitif du contrat est subordonné à la réalisation d’une
+visite technique préalable sur site. Si cette visite ou les études complémentaires (étude de sol, note de
+calcul au vent/neige, diagnostic électrique) révèlent des contraintes techniques imprévues (nature du sol
+ou présence de réseaux enterrés nécessitant une adaptation de l’ancrage ou du lestage, vétusté ou non-
+conformité du tableau électrique existant, mise à la terre défectueuse, accessibilité des engins de levage,
+ombrages majeurs), CB4Tech se réserve le droit d’émettre un avenant au devis ou d’annuler la
+commande sans indemnité de part et d’autre, avec restitution intégrale des sommes déjà versées par le
+Client.
+
+Article 3 – Démarches administratives et raccordement (à la charge du Client)
+3.1. Responsabilité du Client : Sauf prestation d’accompagnement spécifiquement chiffrée et
+mentionnée au devis, l’ensemble des démarches administratives et réglementaires préalables ou
+consécutives à l’installation relève de la seule responsabilité et de la charge exclusive du Client,
+notamment :
+
+
+
+
+
+   Le dépôt et l’obtention des autorisations d’urbanisme requises en mairie (déclaration préalable de
+   travaux ou permis de construire) ;
+   Les demandes de raccordement et contrats d’accès ou d’injection auprès du gestionnaire de réseau
+   (Enedis ou ELD) ;
+   L’obtention de l’attestation de conformité électrique (Consuel), le cas échéant.
+CB4Tech s’engage uniquement à fournir au Client les fiches techniques et caractéristiques des matériels
+installés (panneaux, onduleurs, structures) nécessaires à la constitution de ses dossiers.
+3.2. Obtention des autorisations avant travaux : Le Client s’engage à obtenir toutes les autorisations
+administratives requises avant le démarrage du chantier et à en justifier auprès de CB4Tech. En cas
+d’absence d’autorisation ou de refus administratif (mairie ou gestionnaire de réseau), la responsabilité de
+CB4Tech ne pourra en aucun cas être engagée, et les sommes déjà engagées ou facturées resteront
+dues.
+3.3. Frais externes : Tous les frais liés aux démarches administratives, au raccordement réseau (tarif de
+raccordement, modification de puissance ou de branchement, pose de compteur) ou au contrôle Consuel
+restent intégralement à la charge directe du Client.
+
+Article 4 – Prix et modalités de paiement
+4.1. Prix : Les prix sont exprimés en euros, hors taxes (HT) et toutes taxes comprises (TTC). Les taux de
+TVA appliqués sont ceux en vigueur au jour de la facturation.
+4.2. Échéancier de paiement : Sauf accord particulier mentionné sur le devis, le règlement s’effectue
+selon les modalités suivantes :
+   À la signature du devis (acompte matériel) : règlement d’un acompte correspondant au montant
+   des fournitures et matériels nécessaires à l’installation, tel qu’indiqué sur le devis ;
+   À la réception des travaux : règlement du solde (main-d’œuvre, pose, paramétrage et mise en
+   service) dès l’achèvement de l’installation.
+4.3. Retard de paiement : Tout retard de paiement entraînera de plein droit, après mise en demeure
+restée sans effet, l’application d’intérêts de retard calculés sur la base du taux directeur de la BCE majoré
+de 10 points, assortis d’une indemnité forfaitaire de 40 € pour frais de recouvrement (conformément à
+l’article L. 441-10 du Code de commerce), sans préjudice de frais complémentaires sur justificatifs.
+
+Article 5 – Délais d’exécution et obligations du Client
+5.1. Délais : Les délais d’intervention indiqués sur le devis sont donnés à titre indicatif et courent à
+compter de la réception de l’acompte matériel, de la justification des autorisations administratives
+obtenues par le Client et de l’approvisionnement des matériels (structures métalliques, modules,
+onduleurs, batteries). Ils peuvent être suspendus en cas d’intempéries ou de conditions météorologiques
+(vent fort, sol détrempé) rendant les opérations de levage ou d’assemblage dangereuses.
+
+
+
+
+5.2. Accès et préparation du site : Le Client s’engage à fournir un accès libre, dégagé et sécurisé aux
+véhicules et engins de chantier jusqu’à la zone d’implantation (parking, terrain, local technique). Il garantit
+disposer d’une connexion Internet fonctionnelle (Wi-Fi, Ethernet ou couverture cellulaire selon le matériel)
+à proximité de l’onduleur si l’installation inclut un système de supervision à distance.
+5.3. État du terrain et réseaux enterrés : Le Client certifie que le terrain destiné à accueillir les
+ombrières ou structures au sol est stable, apte à recevoir l’ouvrage et exempt de canalisations, câbles ou
+réseaux enterrés non signalés avant le début des travaux (DT-DICT). CB4Tech n’est pas responsable
+des dommages causés à des réseaux enterrés non déclarés par le Client ni des désordres préexistants
+du sol ou du réseau électrique intérieur non visibles lors de la visite technique.
+
+Article 6 – Réception des travaux et réserve de propriété
+6.1. Réception : À l’achèvement de l’installation, un procès-verbal (PV) de réception est établi
+contradictoirement entre CB4Tech et le Client, avec ou sans réserves. La prise de possession ou la mise
+en service de l’installation vaut réception tacite.
+6.2. Réserve de propriété : CB4Tech conserve l’entière propriété des équipements livrés et posés
+(structures d’ombrières, panneaux photovoltaïques, onduleurs, batteries, coffrets électriques) jusqu’au
+paiement effectif de l’intégralité du prix en principal et accessoires (articles 2367 et suivants du Code
+civil). Les risques de perte, vol ou détérioration sont toutefois transférés au Client dès la livraison du
+matériel sur le chantier.
+
+Article 7 – Garanties et assurance
+7.1. Assurance Responsabilité Civile Professionnelle : CB4Tech déclare être titulaire d’une
+assurance Responsabilité Civile Professionnelle couvrant les dommages matériels et immatériels
+susceptibles d’être causés aux tiers ou au Client du fait de l’exécution de ses prestations.
+7.2. Garantie des vices cachés : Conformément aux articles 1641 et suivants du Code civil, CB4Tech
+garantit le Client contre les défauts cachés de la chose vendue la rendant impropre à l’usage auquel on la
+destine.
+7.3. Garanties constructeurs : Les matériels (modules photovoltaïques, structures métalliques,
+onduleurs, micro-onduleurs, batteries LiFePO4, systèmes de gestion) bénéficient des garanties
+commerciales accordées par leurs fabricants respectifs, dont les conditions sont remises au Client.
+CB4Tech agit en tant qu’intermédiaire pour la prise en charge matérielle auprès du fabricant ; la main-
+d’œuvre de diagnostic, dépose et repose fait l’objet d’un devis préalable.
+Article 8 – Estimations de production et aides financières
+8.1. Production et autonomie énergétique : Les études de productible, simulations
+d’autoconsommation, calculs d’autonomie sur batterie et estimations d’économies fournies avant-vente
+sont établies sur la base de données statistiques météorologiques moyennes et des profils de
+consommation déclarés par le Client. Elles ont une valeur strictement indicative et ne constituent pas un
+engagement contractuel de rendement minimum.
+
+
+8.2. Aides publiques et revente : L’obtention éventuelle d’aides publiques ou l’accès aux tarifs d’achat
+(EDF OA ou autre acheteur obligé) dépend de la réglementation en vigueur et des démarches propres du
+Client, ainsi que de la détention des qualifications requises (RGE) mentionnées au devis le cas échéant.
+CB4Tech ne saurait être tenu responsable d’un rejet ou d’une perte d’aide liés aux démarches
+administratives ou à la situation fiscale du Client.
+
+Article 9 – Loi applicable et juridiction compétente
+Les présentes CGV sont soumises au droit français. À défaut d’accord amiable dans un délai de 30 jours
+suivant la notification d’un différend par lettre recommandée avec accusé de réception, tout litige relatif à
+l’interprétation, l’exécution ou la rupture des présentes relèvera de la compétence exclusive du Tribunal
+de Commerce de Nîmes, même en cas de pluralité de défendeurs ou d’appel en garantie.
+
+Fait à ..................................................., le   Cachet et signature du Client (« Lu et approuvé, bon pour
+.................................                                accord »)
+
+
+
+

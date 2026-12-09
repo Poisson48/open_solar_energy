@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QtMath>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace ose {
@@ -13,10 +14,20 @@ namespace {
 
 QString makeRoofId()
 {
-    static int seq = 0;
+    static std::atomic<quint64> seq{0};
+    const quint64 next = seq.fetch_add(1, std::memory_order_relaxed) + 1;
     return QStringLiteral("roof-%1-%2")
         .arg(QDateTime::currentMSecsSinceEpoch(), 0, 36)
-        .arg(++seq, 0, 36);
+        .arg(next, 0, 36);
+}
+
+// Une grille synthétique doit pouvoir représenter tous les panneaux déclarés.
+// Les positions enregistrées explicitement restent prioritaires et inchangées.
+int syntheticColumns(const QVariantMap& roof, int nPanels)
+{
+    const int rows = std::max(1, roof.value(QStringLiteral("rows"), 2).toInt());
+    const int requested = std::max(1, roof.value(QStringLiteral("cols"), 1).toInt());
+    return std::max(requested, nPanels > 0 ? 1 + (nPanels - 1) / rows : 1);
 }
 
 QVariantMap clampRoof(QVariantMap r)
@@ -265,17 +276,24 @@ QVariantMap LayoutRoofs::distributePanels(const QVariantMap& layout, int totalN)
             sum += c;
         }
         if (sum > 0 && n > 0) {
+            // Méthode des plus grands restes : conserve exactement le nombre demandé.
+            QList<int> parts;
+            QList<std::pair<double, int>> remainders;
             int assigned = 0;
             for (int i = 0; i < roofs.size(); ++i) {
+                const double exact = double(n) * current[i] / sum;
+                const int part = int(std::floor(exact));
+                parts.append(part);
+                remainders.append({exact - part, i});
+                assigned += part;
+            }
+            std::stable_sort(remainders.begin(), remainders.end(),
+                             [](const auto& a, const auto& b) { return a.first > b.first; });
+            for (int i = 0; i < n - assigned; ++i)
+                ++parts[remainders[i].second];
+            for (int i = 0; i < roofs.size(); ++i) {
                 QVariantMap r = roofs[i].toMap();
-                int part;
-                if (i == roofs.size() - 1)
-                    part = std::max(0, n - assigned);
-                else {
-                    part = int(std::round(n * current[i] / double(sum)));
-                    assigned += part;
-                }
-                r.insert(QStringLiteral("nPanels"), part);
+                r.insert(QStringLiteral("nPanels"), parts[i]);
                 roofs[i] = clampRoof(r);
             }
         } else if (n > 0) {
@@ -411,7 +429,7 @@ double LayoutRoofs::totalRoofSurfaceM2(const QVariantMap& layout) const
 
 QVariantMap LayoutRoofs::weightedOrientation(const QVariantMap& layout, double panelWp) const
 {
-    double wSum = 0, tilt = 0, az = 0;
+    double wSum = 0, tilt = 0, azSin = 0, azCos = 0;
     for (const QVariant& v : ensure(layout).value(QStringLiteral("roofs")).toList()) {
         const QVariantMap r = v.toMap();
         const QVariantList pos = r.value(QStringLiteral("positions")).toList();
@@ -422,12 +440,14 @@ QVariantMap LayoutRoofs::weightedOrientation(const QVariantMap& layout, double p
         const double w = n * (panelWp > 0 ? panelWp : 400);
         wSum += w;
         tilt += r.value(QStringLiteral("tilt"), 30).toDouble() * w;
-        az += r.value(QStringLiteral("azimuth"), 0).toDouble() * w;
+        const double azRad = r.value(QStringLiteral("azimuth"), 0).toDouble() * M_PI / 180.0;
+        azSin += std::sin(azRad) * w;
+        azCos += std::cos(azRad) * w;
     }
     if (wSum <= 0)
         return {};
     return {{QStringLiteral("tilt"), std::round(tilt / wSum * 10) / 10},
-            {QStringLiteral("azimuth"), std::round(az / wSum)}};
+            {QStringLiteral("azimuth"), std::round(std::atan2(azSin, azCos) * 180.0 / M_PI)}};
 }
 
 QVariantMap LayoutRoofs::buildPanelsForShading(const QVariantMap& layout) const
@@ -486,6 +506,8 @@ QVariantMap LayoutRoofs::buildPanelsForShading(const QVariantMap& layout) const
                     {QStringLiteral("h"), ph * std::sin((p.value(QStringLiteral("tilt"), tilt).toDouble()) * M_PI / 180.0)},
                     {QStringLiteral("tilt"), p.value(QStringLiteral("tilt"), tilt)},
                     {QStringLiteral("azimuth"), p.value(QStringLiteral("yaw"), azimuth)},
+                    {QStringLiteral("roofAzimuth"), azimuth},
+                    {QStringLiteral("sceneX"), sceneX},
                 });
                 ++idx;
             }
@@ -499,6 +521,7 @@ QVariantMap LayoutRoofs::buildPanelsForShading(const QVariantMap& layout) const
                     {QStringLiteral("panelH"), panelH},
                     {QStringLiteral("nPanels"), nPanels},
                     {QStringLiteral("rows"), r.value(QStringLiteral("rows"), 2)},
+                    {QStringLiteral("cols"), syntheticColumns(r, nPanels)},
                     {QStringLiteral("gap"), r.value(QStringLiteral("gap"), 0.02)},
                     {QStringLiteral("gapX"), r.value(QStringLiteral("gapX"),
                                                     r.value(QStringLiteral("gap"), 0.02))},
@@ -533,6 +556,8 @@ QVariantMap LayoutRoofs::buildPanelsForShading(const QVariantMap& layout) const
                             {QStringLiteral("h"), rise},
                             {QStringLiteral("tilt"), tilt},
                             {QStringLiteral("azimuth"), azimuth},
+                            {QStringLiteral("roofAzimuth"), azimuth},
+                            {QStringLiteral("sceneX"), sceneX},
                         });
                     }
                 }
@@ -569,7 +594,7 @@ QVariantMap LayoutRoofs::buildWorldShadeMesh(const QVariantMap& layout,
         roofW.insert(roofId, rw);
         roofD.insert(roofId, rd);
 
-        const double yaw = -azPv * M_PI / 180.0; // même signe que SolarScene3D
+        const double yaw = azPv * M_PI / 180.0; // même signe que SolarScene3D
         const double cosY = std::cos(yaw);
         const double sinY = std::sin(yaw);
 
@@ -593,7 +618,7 @@ QVariantMap LayoutRoofs::buildWorldShadeMesh(const QVariantMap& layout,
                     {QStringLiteral("panelH"), panelH},
                     {QStringLiteral("nPanels"), nPanels},
                     {QStringLiteral("rows"), r.value(QStringLiteral("rows"), 2)},
-                    {QStringLiteral("cols"), r.value(QStringLiteral("cols"), 0)},
+                    {QStringLiteral("cols"), syntheticColumns(r, nPanels)},
                     {QStringLiteral("gap"), r.value(QStringLiteral("gap"), 0.02)},
                     {QStringLiteral("gapX"), r.value(QStringLiteral("gapX"),
                                                     r.value(QStringLiteral("gap"), 0.02))},
@@ -694,7 +719,7 @@ QVariantMap LayoutRoofs::buildWorldShadeMesh(const QVariantMap& layout,
             rw = roofW.begin().value();
             rd = roofD.begin().value();
         }
-        const double yaw = -azPv * M_PI / 180.0;
+        const double yaw = azPv * M_PI / 180.0;
         const double cosY = std::cos(yaw);
         const double sinY = std::sin(yaw);
         const double ow = std::max(0.1, o.value(QStringLiteral("w"), 0.5).toDouble());

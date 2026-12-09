@@ -45,6 +45,9 @@ public:
     Q_INVOKABLE static double pvProduction(double Htilt, double Ppeak, double losses,
                                            double Tavg, const QString& tech = QStringLiteral("crystSi"),
                                            int month = 6, double lat = 44);
+    /** Ombrage rapide : keep temporel pondéré par l'irradiance, sinon mensuel/annuel. */
+    static double fastShadeFactor(const QVariantMap& params, int month0, double lat, double GHI,
+                                  double DHI, double tilt, double azimuth);
     Q_INVOKABLE static double hourlyIrradiance(double lat, int month, int hour,
                                                double GHI, double DHI,
                                                double tilt = 0, double azimuth = 0);
@@ -55,6 +58,9 @@ public:
     Q_INVOKABLE QVariantMap optimalTilt(double lat, const QVariantList& weatherData,
                                         bool optimizeAzimuth = false,
                                         const QVariantMap& shade = {}) const;
+    /** Douze mois ordonnés avec GHI/DHI finis et non négatifs ; température facultative. */
+    static bool hasCompleteMonthlyWeather(const QVariantList& weather);
+    static QVariantMap incompleteMonthlyWeatherError();
     Q_INVOKABLE QVariantMap gridSystemAnnual(const QVariantMap& params) const;
     Q_INVOKABLE QVariantList offgridSystem(const QVariantMap& params) const;
     /**
@@ -64,7 +70,19 @@ public:
     Q_INVOKABLE QVariantList tiltAzimuthHeatmap(double lat, const QVariantList& weatherData,
                                                 const QVariantMap& shade = {}) const;
 
+    Q_INVOKABLE int heatmapAsync(double lat, const QVariantList& weatherData,
+                                 const QVariantMap& shade = {});
+    Q_INVOKABLE int optimalTiltAsync(double lat, const QVariantList& weatherData,
+                                     bool optimizeAzimuth = false, const QVariantMap& shade = {});
     static std::vector<MonthWeather> weatherFromVariant(const QVariantList& list);
+
+signals:
+    void heatmapReady(int requestId, const QVariantMap& result);
+    void optimalTiltReady(int requestId, const QVariantMap& result);
+
+private:
+    int m_nextHeatmapRequestId = 0;
+    int m_nextOptimalTiltRequestId = 0;
 };
 
 } // namespace ose

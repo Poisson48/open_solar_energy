@@ -13,6 +13,7 @@ namespace ose {
 namespace {
 
 constexpr int kHours = 24;
+constexpr int kSlots = 48;
 
 /** Répartition uniforme sur heures de soleil du mois (lat) / nuit. */
 std::array<double, kHours> buildDayNightLoad(double dayKwh, double nightKwh, double lat, int month)
@@ -52,33 +53,6 @@ std::array<double, kHours> buildLoadFromHalfHourly(const QVariantList& profile48
     return out;
 }
 
-double keepHour(const QVariantList& halfHourlyKeep, int month0, int hour,
-                double monthlyFactor)
-{
-    if (month0 >= 0 && month0 < halfHourlyKeep.size()) {
-        const QVariantList row = halfHourlyKeep[month0].toList();
-        if (row.size() >= 48) {
-            const double k0 = row[hour * 2].toDouble();
-            const double k1 = row[hour * 2 + 1].toDouble();
-            return std::clamp((k0 + k1) / 2.0, 0.0, 1.0);
-        }
-    }
-    return monthlyFactor;
-}
-
-double monthlyShadeFactor(const QVariantList& monthlyLoss, int i, double annualLossPct)
-{
-    if (i < monthlyLoss.size()) {
-        double loss = monthlyLoss[i].toDouble();
-        if (loss > 1.0)
-            loss /= 100.0;
-        return 1.0 - std::clamp(loss, 0.0, 0.95);
-    }
-    if (annualLossPct > 0)
-        return 1.0 - std::clamp(annualLossPct / 100.0, 0.0, 0.95);
-    return 1.0;
-}
-
 struct MonthResult {
     double soc_end = 0;
     int deficit_days = 0;
@@ -87,17 +61,19 @@ struct MonthResult {
     double conso_kwh = 0;
 };
 
-MonthResult simulateMonthHourly(const std::array<double, kHours>& pvHour,
-                                const std::array<double, kHours>& loadHour, int days,
-                                double soc_init, double C_usable, double eta)
+MonthResult simulateMonth(const std::array<double, kSlots>& pvSlots,
+                          const std::array<double, kSlots>& loadSlots, int days,
+                          double soc_init, double C_usable, double eta,
+                          const std::vector<double>& studyPv, int startSlot, double ppeak)
 {
     MonthResult r;
     double soc = std::min(soc_init, C_usable);
     for (int d = 0; d < days; ++d) {
         double dayDeficit = 0;
-        for (int h = 0; h < kHours; ++h) {
-            const double pv = pvHour[static_cast<size_t>(h)];
-            const double load = loadHour[static_cast<size_t>(h)];
+        for (int s = 0; s < kSlots; ++s) {
+            const double pv = studyPv.empty() ? pvSlots[static_cast<size_t>(s)]
+                : studyPv[static_cast<size_t>(startSlot + d * kSlots + s)] * ppeak;
+            const double load = loadSlots[static_cast<size_t>(s)];
             r.prod_kwh += pv;
             r.conso_kwh += load;
             const double balance = pv - load;
@@ -112,10 +88,9 @@ MonthResult simulateMonthHourly(const std::array<double, kHours>& pvHour,
                 dayDeficit += needed - fromBatt;
             }
         }
-        if (dayDeficit > 0.05) {
+        r.deficit_kwh += dayDeficit;
+        if (dayDeficit > 0.05)
             r.deficit_days++;
-            r.deficit_kwh += dayDeficit;
-        }
     }
     r.soc_end = soc;
     return r;
@@ -138,8 +113,27 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
     const QVariantList halfHourlyLoad = input.value(QStringLiteral("halfHourlyLoadProfile")).toList();
     const double tilt = input.value(QStringLiteral("tilt"), 30).toDouble();
     const double azimuth = input.value(QStringLiteral("azimuth"), 0).toDouble();
-    const double dod = input.value(QStringLiteral("dod"), 80).toDouble() / 100.0;
-    const double eta = input.value(QStringLiteral("battEta"), 0.97).toDouble();
+    bool dodOk = false, etaOk = false;
+    const double dodPct = input.value(QStringLiteral("dod"), 80).toDouble(&dodOk);
+    const double eta = input.value(QStringLiteral("battEta"), 0.97).toDouble(&etaOk);
+    if (!dodOk || !std::isfinite(dodPct) || dodPct < 0 || dodPct > 100
+        || !etaOk || !std::isfinite(eta) || eta < 0 || eta > 1) {
+        return {{QStringLiteral("ok"), false},
+                {QStringLiteral("error"), QStringLiteral("Batterie invalide : la profondeur de décharge doit être comprise entre 0 et 100 % et le rendement entre 0 et 1.")}};
+    }
+    const double dod = dodPct / 100.0;
+    if (input.contains(QStringLiteral("halfHourlyLoadProfile"))) {
+        if (halfHourlyLoad.size() != kSlots)
+            return {{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), QStringLiteral("Profil de consommation invalide : 48 demi-heures sont nécessaires.")}};
+        for (const QVariant& value : halfHourlyLoad) {
+            bool ok = false;
+            const double load = value.toDouble(&ok);
+            if (value.isNull() || !ok || !std::isfinite(load) || load < 0)
+                return {{QStringLiteral("ok"), false},
+                        {QStringLiteral("error"), QStringLiteral("Profil de consommation invalide : les énergies doivent être finies et positives ou nulles.")}};
+        }
+    }
     const double dayShare = std::clamp(
         input.value(QStringLiteral("dayShare"), 0.55).toDouble(), 0.2, 0.9);
     const double battCostPerKwh = input.value(QStringLiteral("battCostPerKwh"), 400).toDouble();
@@ -148,7 +142,7 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
     const double maxDeficitDaysPct = input.value(QStringLiteral("maxDeficitDaysPct"), 10).toDouble();
     const QString mode = input.value(QStringLiteral("mode"), QStringLiteral("autonomy")).toString();
     const double systemLosses = input.value(QStringLiteral("losses"), 14).toDouble();
-    double lossF = std::max(0.5, 1.0 - systemLosses / 100.0);
+    double lossF = std::clamp(1.0 - systemLosses / 100.0, 0.0, 1.0);
     if (input.contains(QStringLiteral("lossTree")))
         lossF = YearPv::effectiveLossFactor(input);
 
@@ -190,7 +184,7 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
     }
     const double dailyWh = dailyKwh * 1000.0;
 
-    const bool hasTemporalShade = halfHourlyKeep.size() >= 12;
+    const bool hasTemporalShade = !halfHourlyKeep.isEmpty();
     const bool hasMonthlyShade = !monthlyLoss.isEmpty() || annualLossPct > 0;
     const bool shadeApplied = hasTemporalShade || hasMonthlyShade;
 
@@ -198,11 +192,19 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
 
     const QString energyMode = input.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString();
     const QVariantMap hourlyWx = input.value(QStringLiteral("hourlyWeatherData")).toMap();
-    const bool studyYield = energyMode == QLatin1String("study")
-                            && hourlyWx.value(QStringLiteral("ghi")).toList().size() >= 24 * 30;
+    if (energyMode == QLatin1String("study") && !hourlyWx.isEmpty()
+        && !YearPv::hasCompleteHourlyYear(hourlyWx))
+        return YearPv::incompleteHourlyYearError();
+    const bool studyYield = energyMode == QLatin1String("study") && !hourlyWx.isEmpty();
+    // La simulation doit couvrir la même année que la météo horaire.
+    const auto daysPerMonth = studyYield
+        ? monthlyDays(hourlyWx.value(QStringLiteral("year")).toInt()) : kDaysInMonth;
+    if (!studyYield && !SolarMath::hasCompleteMonthlyWeather(weather))
+        return SolarMath::incompleteMonthlyWeatherError();
 
-    // PV horaire @ 1 kWc : météo + tilt/azimut + ombrage demi-heure (ou facteur mensuel)
-    std::array<std::array<double, kHours>, 12> pvUnit{};
+    // PV demi-horaire @ 1 kWc : météo + orientation + ombrage.
+    std::array<std::array<double, kSlots>, 12> pvUnit{};
+    std::vector<double> studyPv;
     if (studyYield) {
         QVariantMap yp = input;
         yp.insert(QStringLiteral("lat"), lat);
@@ -210,35 +212,14 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
         yp.insert(QStringLiteral("azimuth"), azimuth);
         if (!yp.contains(QStringLiteral("lossTree")))
             yp.insert(QStringLiteral("losses"), systemLosses);
-        const bool useElec = energyMode == QLatin1String("study")
-                             && input.value(QStringLiteral("useElectricalShade"), true).toBool();
-        yp.insert(QStringLiteral("useElectricalShade"), useElec);
         if (hasTemporalShade)
             yp.insert(QStringLiteral("halfHourlyKeep"), halfHourlyKeep);
         const QVariantList pvSlots = YearPv::buildYearPvSlots(hourlyWx, yp);
-        const int year = hourlyWx.value(QStringLiteral("year"), 2020).toInt();
-        int idx = 0;
-        static const int mdaysLeap[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-        static const int mdays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-        const bool leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-        for (int m = 0; m < 12; ++m) {
-            const int nDays = leap ? mdaysLeap[m] : mdays[m];
-            std::array<double, kHours> sumH{};
-            for (int d = 0; d < nDays; ++d) {
-                for (int h = 0; h < kHours; ++h) {
-                    double hourKwh = 0;
-                    if (idx < pvSlots.size())
-                        hourKwh += pvSlots[idx++].toDouble();
-                    if (idx < pvSlots.size())
-                        hourKwh += pvSlots[idx++].toDouble();
-                    sumH[static_cast<size_t>(h)] += hourKwh;
-                }
-            }
-            for (int h = 0; h < kHours; ++h)
-                pvUnit[static_cast<size_t>(m)][static_cast<size_t>(h)] =
-                    sumH[static_cast<size_t>(h)] / std::max(1, nDays);
-        }
+        studyPv.reserve(static_cast<size_t>(pvSlots.size()));
+        for (const QVariant& slot : pvSlots)
+            studyPv.push_back(slot.toDouble());
     } else {
+        const QVariantList& fastKeep = halfHourlyKeep;
         for (int m = 0; m < 12; ++m) {
             const int month = m + 1;
             double GHI = 100, DHI = 40, Tavg = 15;
@@ -247,17 +228,18 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
                 DHI = wx[static_cast<size_t>(m)].DHI;
                 Tavg = wx[static_cast<size_t>(m)].T_avg;
             }
-            const double monthFactor = hasTemporalShade
-                ? 1.0
-                : monthlyShadeFactor(monthlyLoss, m, annualLossPct);
+            const double monthFactor = YearPv::monthlyShadeKeep(monthlyLoss, m, annualLossPct);
 
             for (int h = 0; h < kHours; ++h) {
-                double irr = SolarMath::hourlyIrradiance(lat, month, h, GHI, DHI, tilt, azimuth);
-                irr *= keepHour(halfHourlyKeep, m, h, monthFactor);
+                const double irr = SolarMath::hourlyIrradiance(lat, month, h, GHI, DHI, tilt, azimuth);
                 const double Tcell = Tavg + 25.0 * irr / 800.0;
                 const double PRtemp = 1.0 - 0.0045 * std::max(0.0, Tcell - 25.0);
-                pvUnit[static_cast<size_t>(m)][static_cast<size_t>(h)] =
-                    (irr / 1000.0) * lossF * std::min(1.0, PRtemp);
+                for (int half = 0; half < 2; ++half) {
+                    const int slot = h * 2 + half;
+                    pvUnit[static_cast<size_t>(m)][static_cast<size_t>(slot)] =
+                        (irr / 1000.0) * 0.5 * lossF * std::min(1.0, PRtemp)
+                        * (hasTemporalShade ? YearPv::keepAt(fastKeep, m, slot) : monthFactor);
+                }
             }
         }
     }
@@ -298,6 +280,12 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
 
     QVariantMap best;
     QVariantMap bestEconomic;
+    double bestCoverage = 0.0;
+    double bestCost = 0.0;
+    double bestEconomicCost = 0.0;
+    double bestEconomicCoverage = 0.0;
+    int bestEconomicDeficitDays = 0;
+    int bestDeficitDays = 0;
     QVariantList candidates;
 
     for (double Ppeak : ppeaks) {
@@ -309,14 +297,15 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
             int deficitDays = 0;
             int totalDays = 0;
             QVariantList monthly;
+            int startSlot = 0;
 
             for (int m = 0; m < 12; ++m) {
-                std::array<double, kHours> pvHour{};
-                for (int h = 0; h < kHours; ++h)
-                    pvHour[static_cast<size_t>(h)] =
-                        pvUnit[static_cast<size_t>(m)][static_cast<size_t>(h)] * Ppeak;
+                std::array<double, kSlots> pvSlots{};
+                for (int s = 0; s < kSlots; ++s)
+                    pvSlots[static_cast<size_t>(s)] =
+                        pvUnit[static_cast<size_t>(m)][static_cast<size_t>(s)] * Ppeak;
 
-                const int days = kDaysInMonth[static_cast<size_t>(m)];
+                const int days = daysPerMonth[static_cast<size_t>(m)];
                 std::array<double, kHours> loadM = loadHour;
                 if (!loadFixedProfile) {
                     if (loadSource == QLatin1String("day_night"))
@@ -324,8 +313,14 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
                     else
                         loadM = buildLoadProfile(dailyKwh, dayShare, lat, m + 1);
                 }
+                std::array<double, kSlots> loadSlots{};
+                for (int s = 0; s < kSlots; ++s)
+                    loadSlots[static_cast<size_t>(s)] = loadFixedProfile
+                        ? halfHourlyLoad[s].toDouble() : loadM[static_cast<size_t>(s / 2)] * 0.5;
                 const MonthResult sim =
-                    simulateMonthHourly(pvHour, loadM, days, soc, C_usable, eta);
+                    simulateMonth(pvSlots, loadSlots, days, soc, C_usable, eta,
+                                  studyPv, startSlot, Ppeak);
+                startSlot += days * kSlots;
                 soc = sim.soc_end;
                 totalConso += sim.conso_kwh;
                 totalDeficit += sim.deficit_kwh;
@@ -357,7 +352,9 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
                 totalDays > 0 ? (100.0 * deficitDays / totalDays) : 0.0;
             const double cost = Ppeak * pvCostPerKwc + battKwh * battCostPerKwh;
 
+            const bool ok = coverage >= coverageTarget && deficitPct <= maxDeficitDaysPct;
             QVariantMap c{
+                {QStringLiteral("meetsTarget"), ok},
                 {QStringLiteral("Ppeak"), Ppeak},
                 {QStringLiteral("battKwh"), battKwh},
                 {QStringLiteral("coverage"), std::round(coverage * 10) / 10},
@@ -370,35 +367,38 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
             };
             candidates.append(c);
 
-            const bool ok = coverage >= coverageTarget && deficitPct <= maxDeficitDaysPct;
-            const bool bestOk = !best.isEmpty()
-                                && best.value(QStringLiteral("coverage")).toDouble() >= coverageTarget
-                                && best.value(QStringLiteral("deficitDaysPct")).toDouble()
-                                       <= maxDeficitDaysPct;
-
-            bool better = false;
-            if (best.isEmpty())
-                better = true;
-            else if (ok && !bestOk)
-                better = true;
-            else if (ok && bestOk)
-                better = cost < best.value(QStringLiteral("cost")).toDouble();
-            else if (!ok && !bestOk) {
-                const double bc = best.value(QStringLiteral("coverage")).toDouble();
-                better = coverage > bc + 0.05
-                         || (std::abs(coverage - bc) <= 0.05
-                             && cost < best.value(QStringLiteral("cost")).toDouble());
+            const bool bestOk = best.value(QStringLiteral("meetsTarget")).toBool();
+            // Les valeurs arrondies sont destinées à l'affichage, pas au classement.
+            constexpr double eps = 1e-7;
+            const bool coverageTie = std::abs(coverage - bestCoverage) <= eps;
+            const bool autonomyBetter = coverage > bestCoverage + eps
+                || (coverageTie && (deficitDays < bestDeficitDays
+                    || (deficitDays == bestDeficitDays && cost < bestCost)));
+            bool better = best.isEmpty() || (ok && !bestOk);
+            if (!best.isEmpty() && ok == bestOk) {
+                if (ok && mode == QLatin1String("economic"))
+                    better = cost < bestCost - eps
+                        || (std::abs(cost - bestCost) <= eps && autonomyBetter);
+                else
+                    better = autonomyBetter;
             }
-            if (mode == QLatin1String("economic") && ok && bestOk)
-                better = cost < best.value(QStringLiteral("cost")).toDouble();
-
-            if (better)
+            if (better) {
                 best = c;
+                bestCoverage = coverage;
+                bestDeficitDays = deficitDays;
+                bestCost = cost;
+            }
 
-            if (ok) {
-                if (bestEconomic.isEmpty()
-                    || cost < bestEconomic.value(QStringLiteral("cost")).toDouble())
-                    bestEconomic = c;
+            const bool economicCoverageTie = std::abs(coverage - bestEconomicCoverage) <= eps;
+            const bool economicAutonomyBetter = coverage > bestEconomicCoverage + eps
+                || (economicCoverageTie && (deficitDays < bestEconomicDeficitDays
+                    || (deficitDays == bestEconomicDeficitDays && cost < bestEconomicCost)));
+            if (ok && (bestEconomic.isEmpty() || cost < bestEconomicCost - eps
+                       || (std::abs(cost - bestEconomicCost) <= eps && economicAutonomyBetter))) {
+                bestEconomic = c;
+                bestEconomicCost = cost;
+                bestEconomicCoverage = coverage;
+                bestEconomicDeficitDays = deficitDays;
             }
         }
     }
@@ -411,13 +411,14 @@ QVariantMap OffgridSizing::run(const QVariantMap& input) const
             {QStringLiteral("nightKwhPerDay"), std::round(nightKwh * 100) / 100},
             {QStringLiteral("loadSource"), loadSource},
             {QStringLiteral("coverageTarget"), coverageTarget},
+            {QStringLiteral("maxDeficitDaysPct"), maxDeficitDaysPct},
+            {QStringLiteral("mode"), mode},
             {QStringLiteral("shadeApplied"), shadeApplied},
             {QStringLiteral("temporalShade"), hasTemporalShade},
             {QStringLiteral("tilt"), tilt},
             {QStringLiteral("azimuth"), azimuth},
             {QStringLiteral("meetsTarget"),
-             !best.isEmpty()
-                 && best.value(QStringLiteral("coverage")).toDouble() >= coverageTarget}};
+             best.value(QStringLiteral("meetsTarget")).toBool()}};
 }
 
 } // namespace ose

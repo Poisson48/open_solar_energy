@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include <QStandardPaths>
 #include <QVariantMap>
 
 #include "persist/catalog_store.h"
@@ -8,6 +9,36 @@ class TstCatalog : public QObject {
     Q_OBJECT
 
 private slots:
+    void cachedListsFollowCatalogChanges()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        ose::CatalogStore store;
+        QVERIFY(store.panels().isEmpty());
+        QVERIFY(store.inverters().isEmpty());
+        QVERIFY(store.batteries().isEmpty());
+        store.load();
+        QVERIFY(!store.panels().isEmpty());
+        QVERIFY(!store.inverters().isEmpty());
+        QVERIFY(!store.batteries().isEmpty());
+
+        const auto hasId = [](const QVariantList& list, const QString& id) {
+            for (const auto& entry : list)
+                if (entry.toMap().value(QStringLiteral("id")).toString() == id)
+                    return true;
+            return false;
+        };
+        const QString panel = store.savePanel({{QStringLiteral("model"), QStringLiteral("Cache test")},
+                                               {QStringLiteral("wp"), 400}});
+        const QString inverter = store.saveInverter({{QStringLiteral("model"), QStringLiteral("Cache test")},
+                                                     {QStringLiteral("pac"), 5}});
+        QVERIFY(hasId(store.panels(), panel));
+        QVERIFY(hasId(store.inverters(), inverter));
+        QVERIFY(store.removePanel(panel));
+        QVERIFY(store.removeInverter(inverter));
+        QVERIFY(!hasId(store.panels(), panel));
+        QVERIFY(!hasId(store.inverters(), inverter));
+    }
+
     void bundledCatalogsLoad()
     {
         ose::CatalogStore store;

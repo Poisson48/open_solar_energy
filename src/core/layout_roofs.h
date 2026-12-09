@@ -54,6 +54,8 @@ public:
 
     /**
      * { roofs: [...], panels: [...] } plan ombrage legacy (2.5D / fast).
+     * Sans positions explicites, la grille synthétique est agrandie si besoin
+     * pour contenir nPanels ; cela ne garantit pas qu'elle tienne sur le toit.
      */
     Q_INVOKABLE QVariantMap buildPanelsForShading(const QVariantMap& layout) const;
 

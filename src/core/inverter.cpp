@@ -3,8 +3,25 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ose {
+
+namespace {
+
+double withAlias(const QVariantMap& specs, QLatin1String primary, QLatin1String alias)
+{
+    const double value = specs.value(primary).toDouble();
+    return value == 0.0 ? specs.value(alias).toDouble() : value;
+}
+
+int inverterMpptCount(const QVariantMap& specs)
+{
+    const int count = specs.value(QStringLiteral("mpptCount")).toInt();
+    return count == 0 ? specs.value(QStringLiteral("nMppt"), 1).toInt() : count;
+}
+
+} // namespace
 
 InverterSizing::InverterSizing(QObject* parent) : QObject(parent) {}
 
@@ -19,7 +36,10 @@ int InverterSizing::maxSeriesFromVoc(double voc, double maxInputV, double tempMi
         return 0;
     // Coefficient Voc typique Si ~ -0.3 %/°C → froid augmente Voc
     const double vocCold = voc * (1 + 0.003 * (25 - tempMin));
-    return static_cast<int>(std::floor(maxInputV / vocCold));
+    const double ratio = maxInputV / vocCold;
+    if (!std::isfinite(ratio) || ratio < 0 || ratio > std::numeric_limits<int>::max())
+        return 0;
+    return static_cast<int>(std::floor(ratio));
 }
 
 QVariantMap InverterSizing::checkCompatibility(const QVariantMap& panel,
@@ -37,22 +57,13 @@ QVariantMap InverterSizing::checkCompatibility(const QVariantMap& panel,
     };
 
     const double voc = panel.value(QStringLiteral("voc")).toDouble();
-    const double vmp = panel.value(QStringLiteral("vmp")).toDouble();
-    const double isc = panel.value(QStringLiteral("isc")).toDouble();
-    double pmax = panel.value(QStringLiteral("pmax")).toDouble();
-    if (pmax <= 0.0)
-        pmax = panel.value(QStringLiteral("wp")).toDouble();
-
-    double maxV = inverter.value(QStringLiteral("maxInputV")).toDouble();
-    if (maxV <= 0.0)
-        maxV = inverter.value(QStringLiteral("maxVocInput")).toDouble();
+    const double imp = panel.value(QStringLiteral("imp")).toDouble();
+    const double pmax = withAlias(panel, QLatin1String("pmax"), QLatin1String("wp"));
+    const double maxV = withAlias(inverter, QLatin1String("maxInputV"), QLatin1String("maxVocInput"));
     const double minMppt = inverter.value(QStringLiteral("mpptMinV"), 120).toDouble();
-    const double maxI = inverter.value(QStringLiteral("maxInputI"), 0).toDouble();
-    const int mpptCount = std::max(1, inverter.value(QStringLiteral("mpptCount"),
-                                                     inverter.value(QStringLiteral("nMppt"), 1)).toInt());
-    double pac = inverter.value(QStringLiteral("pac")).toDouble();
-    if (pac <= 0.0)
-        pac = inverter.value(QStringLiteral("pnom")).toDouble();
+    const double maxI = inverter.value(QStringLiteral("maxInputI")).toDouble();
+    const int mpptCount = inverterMpptCount(inverter);
+    const double pac = withAlias(inverter, QLatin1String("pac"), QLatin1String("pnom"));
     const QString invType = inverter.value(QStringLiteral("type")).toString();
     const double bKwh = batteryKwh > 0.01
                             ? batteryKwh
@@ -67,29 +78,30 @@ QVariantMap InverterSizing::checkCompatibility(const QVariantMap& panel,
     QVariantMap stringing;
     if (!panel.isEmpty() && !inverter.isEmpty() && voc > 0 && maxV > 0) {
         stringing = calcStringing(panel, inverter);
-        const int maxSeries = maxSeriesFromVoc(voc, maxV);
-        const int minSeries = vmp > 0 ? static_cast<int>(std::ceil(minMppt / vmp)) : 1;
+        const QString stringingError = stringing.value(QStringLiteral("error")).toString();
+        if (!stringingError.isEmpty()) {
+            add(warnings, stringingError);
+        } else {
+        const int maxVocSeries = stringing.value(QStringLiteral("maxVocSeries")).toInt();
+        const int maxSeries = stringing.value(QStringLiteral("maxSeries")).toInt();
+        const int minSeries = stringing.value(QStringLiteral("minSeries")).toInt();
         const int maxParallel = stringing.value(QStringLiteral("maxParallel")).toInt();
         const QVariantList options = stringing.value(QStringLiteral("options")).toList();
 
-        if (maxSeries <= 0) {
-            add(errors, QStringLiteral("Voc du panneau (%1 V) supérieure à la tension DC max de l'onduleur (%2 V).")
-                            .arg(voc, 0, 'f', 1).arg(maxV, 0, 'f', 0));
+        if (maxVocSeries <= 0) {
+            add(errors, QStringLiteral("La Voc à froid du panneau dépasse la tension DC max de l'onduleur (%1 V).")
+                            .arg(maxV, 0, 'f', 0));
         } else if (minSeries > maxSeries) {
-            add(errors, QStringLiteral("Plage MPPT incompatible : %1 V minimum MPPT pour un maximum de %2 panneaux en série.")
-                            .arg(minMppt, 0, 'f', 0).arg(maxSeries));
+            add(errors, QStringLiteral("Plage MPPT incompatible : il faut au moins %1 panneaux en série, mais au plus %2 sont admissibles.")
+                            .arg(minSeries).arg(maxSeries));
         }
-        if (isc > 0 && maxI > 0 && maxParallel < 1) {
-            add(errors, QStringLiteral("Isc du panneau (%1 A) supérieur au courant d'entrée max de l'onduleur (%2 A).")
-                            .arg(isc, 0, 'f', 1).arg(maxI, 0, 'f', 1));
+        if (maxParallel < 1) {
+            add(errors, QStringLiteral("Imp du panneau (%1 A) supérieur au courant d'entrée max de l'onduleur (%2 A).")
+                            .arg(imp, 0, 'f', 1).arg(maxI, 0, 'f', 1));
         }
         if (options.isEmpty() && errors.isEmpty()) {
             add(errors, QStringLiteral("Aucun stringing possible avec ce panneau et cet onduleur (tension MPPT ou courant)."));
         }
-        if (maxI <= 0)
-            add(warnings, QStringLiteral("Courant d'entrée max de l'onduleur non renseigné : vérifier la fiche."));
-        if (maxV <= 0)
-            add(warnings, QStringLiteral("Tension DC max de l'onduleur non renseignée : vérifier la fiche."));
         if (minMppt <= 0)
             add(warnings, QStringLiteral("Tension MPPT min de l'onduleur non renseignée."));
 
@@ -113,6 +125,7 @@ QVariantMap InverterSizing::checkCompatibility(const QVariantMap& panel,
             if (!exact)
                 add(warnings, QStringLiteral("%1 panneaux ne correspondent pas à un stringing entier. Exemple compatible : %2.")
                                 .arg(panelCount).arg(example));
+        }
         }
     } else if (!panel.isEmpty() && !inverter.isEmpty()) {
         add(warnings, QStringLiteral("Données électriques panneau/onduleur incomplètes : stringing non vérifié."));
@@ -204,26 +217,52 @@ QVariantMap InverterSizing::calcStringing(const QVariantMap& panel,
     const double voc = panel.value(QStringLiteral("voc")).toDouble();
     const double vmp = panel.value(QStringLiteral("vmp")).toDouble();
     const double imp = panel.value(QStringLiteral("imp")).toDouble();
-    const double pmax = panel.value(QStringLiteral("pmax")).toDouble();
+    const double pmax = withAlias(panel, QLatin1String("pmax"), QLatin1String("wp"));
 
-    const double maxV = inverter.value(QStringLiteral("maxInputV")).toDouble();
+    const double maxV = withAlias(inverter, QLatin1String("maxInputV"), QLatin1String("maxVocInput"));
     const double minMppt = inverter.value(QStringLiteral("mpptMinV"), 120).toDouble();
     const double maxMppt = inverter.value(QStringLiteral("mpptMaxV"), maxV).toDouble();
-    const double maxI = inverter.value(QStringLiteral("maxInputI"), 15).toDouble();
-    const int mpptCount = inverter.value(QStringLiteral("mpptCount"), 1).toInt();
-    const double pac = inverter.value(QStringLiteral("pac")).toDouble();
+    const double maxI = inverter.value(QStringLiteral("maxInputI")).toDouble();
+    const int mpptCount = inverterMpptCount(inverter);
+    const double pac = withAlias(inverter, QLatin1String("pac"), QLatin1String("pnom"));
 
-    const int maxSeries = maxSeriesFromVoc(voc, maxV);
-    int minSeries = 1;
-    if (vmp > 0)
-        minSeries = static_cast<int>(std::ceil(minMppt / vmp));
-    minSeries = std::max(1, std::min(minSeries, maxSeries));
+    // Données importées ou saisies par l'utilisateur : refuser les valeurs
+    // extrêmes plutôt que bloquer le thread appelant ou saturer la mémoire.
+    const auto invalid = [] {
+        return QVariantMap{{QStringLiteral("error"),
+                            QStringLiteral("Stringing non vérifié : données électriques invalides ou trop de combinaisons.")},
+                           {QStringLiteral("options"), QVariantList{}}};
+    };
+    for (double value : {voc, vmp, imp, pmax, maxV, minMppt, maxMppt, maxI, pac}) {
+        if (!std::isfinite(value) || std::abs(value) > 10000000.0)
+            return invalid();
+    }
+    if (mpptCount <= 0 || mpptCount > 10000 || voc <= 0 || vmp <= 0 || imp <= 0
+        || pmax <= 0 || maxV <= 0 || minMppt < 0 || maxMppt <= 0 || maxI <= 0 || pac < 0)
+        return invalid();
+    const double seriesRatio = maxV / (voc * 1.105);
+    const double minRatio = minMppt / vmp;
+    const double parallelRatio = maxI / imp;
+    if (!std::isfinite(seriesRatio) || !std::isfinite(minRatio) || !std::isfinite(parallelRatio)
+        || seriesRatio > 10000 || minRatio > 10000 || parallelRatio > 10000)
+        return invalid();
+    const int maxVocSeries = maxSeriesFromVoc(voc, maxV);
+    const int maxSeries = static_cast<int>(std::floor(std::min(double(maxVocSeries), maxMppt / vmp)));
+    const int minSeries = std::max(1, static_cast<int>(std::ceil(minRatio)));
+    const int maxParallel = static_cast<int>(std::floor(parallelRatio));
 
-    const int maxParallel = imp > 0 ? static_cast<int>(std::floor(maxI / imp)) : 1;
+    if (qint64(std::max(0, maxSeries - minSeries + 1)) * maxParallel > 10000)
+        return invalid();
+    if (minSeries <= maxSeries) {
+        const qint64 maxPanels = qint64(maxSeries) * maxParallel * mpptCount;
+        if (maxPanels > std::numeric_limits<int>::max()
+            || maxPanels * pmax > std::numeric_limits<int>::max())
+            return invalid();
+    }
 
     QVariantList options;
     for (int s = minSeries; s <= maxSeries; ++s) {
-        for (int p = 1; p <= std::max(1, maxParallel); ++p) {
+        for (int p = 1; p <= maxParallel; ++p) {
             const double stringVmp = s * vmp;
             const double stringVoc = s * voc;
             const double stringImp = p * imp;
@@ -250,6 +289,7 @@ QVariantMap InverterSizing::calcStringing(const QVariantMap& panel,
 
     return {{QStringLiteral("minSeries"), minSeries},
             {QStringLiteral("maxSeries"), maxSeries},
+            {QStringLiteral("maxVocSeries"), maxVocSeries},
             {QStringLiteral("maxParallel"), maxParallel},
             {QStringLiteral("options"), options}};
 }

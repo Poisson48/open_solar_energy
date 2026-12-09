@@ -1,8 +1,13 @@
 #include "sizing.h"
 
+#include "constants.h"
 #include "finance.h"
+#include "layout_roofs.h"
 #include "solar_math.h"
 #include "year_pv.h"
+
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <cmath>
@@ -11,113 +16,148 @@ namespace ose {
 
 SizingEngine::SizingEngine(QObject* parent) : QObject(parent) {}
 
+int SizingEngine::runAsync(const QVariantMap& input, const QVariantMap& balances,
+                           const QVariantMap& layoutRequest)
+{
+    const int requestId = ++m_nextRequestId;
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId] {
+        const QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        emit sizingReady(requestId, result);
+    });
+    watcher->setFuture(QtConcurrent::run([input, balances, layoutRequest] {
+        try {
+            constexpr int maxPanels = 2000;
+            const double count = layoutRequest.value(QStringLiteral("panelCount")).toDouble();
+            if (!layoutRequest.isEmpty() && (!std::isfinite(count) || count < 1
+                    || count > maxPanels || std::floor(count) != count)) {
+                return QVariantMap{{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), QStringLiteral("Le nombre de panneaux doit être compris entre 1 et %1.").arg(maxPanels)}};
+            }
+            SizingEngine worker;
+            const QVariantMap result = worker.run(input);
+            if (result.contains(QStringLiteral("ok")) && !result.value(QStringLiteral("ok")).toBool())
+                return result;
+            QVariantMap out{{QStringLiteral("ok"), true}, {QStringLiteral("sizing"), result}};
+            if (!balances.isEmpty()) {
+                // Le bilan décrit le candidat calculé, jamais un second scénario.
+                QVariantMap params = input;
+                const QVariantMap best = result.value(QStringLiteral("best")).toMap();
+                if (best.isEmpty())
+                    return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"),
+                        QStringLiteral("Aucun candidat de dimensionnement à confirmer.")}};
+                params.insert(QStringLiteral("Ppeak"), best.value(QStringLiteral("Ppeak")));
+                const QVariantMap report = YearPv::buildBalancesReport(params);
+                if (report.contains(QStringLiteral("ok")) && !report.value(QStringLiteral("ok")).toBool())
+                    return report;
+                out.insert(QStringLiteral("balances"), report);
+            }
+            if (!layoutRequest.isEmpty()) {
+                LayoutRoofs roofs;
+                const QVariantMap layout = roofs.migrate(layoutRequest.value(QStringLiteral("layout")).toMap());
+                // Le placement historique privilégie une seule rangée.
+                out.insert(QStringLiteral("layout"), roofs.generateGrid(layout, 1, int(count),
+                    layoutRequest.value(QStringLiteral("dims")).toMap()));
+            }
+            return out;
+        } catch (const std::exception& e) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QString::fromUtf8(e.what())}};
+        } catch (...) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("Erreur inattendue")}};
+        }
+    }));
+    return requestId;
+}
+
 static double monthLoad(const QVariantList& monthlyKwh, int i, double annualLoad)
 {
-    if (i < monthlyKwh.size())
-        return monthlyKwh[i].toDouble();
+    if (!monthlyKwh.isEmpty())
+        return i < monthlyKwh.size() ? monthlyKwh[i].toDouble() : 0.0;
     return annualLoad / 12.0;
 }
 
-static double shadeFactor(const QVariantList& monthlyLoss, int i)
-{
-    if (i >= monthlyLoss.size())
-        return 1.0;
-    double loss = monthlyLoss[i].toDouble();
-    if (loss > 1.0)
-        loss /= 100.0;
-    return 1.0 - std::clamp(loss, 0.0, 0.95);
-}
-
-/** Autoconso mensuelle avec batterie hybride (approx jour/nuit). */
+/** Approximation mensuelle : PV diurne, simultanéité parfaite pendant le jour,
+ * puis un cycle batterie par jour pour la demande nocturne. */
 static void hybridMonth(double E_m, double load_m, double dayShare, double battUsableKwh,
-                        double* autoconso, double* injected)
+                        double eta, int days, double* autoconso, double* injected)
 {
     const double loadDay = load_m * dayShare;
     const double loadNight = load_m - loadDay;
-    // PV principalement diurne
-    const double pvDay = E_m * 0.92;
-    const double pvNight = E_m - pvDay;
-
-    double acDay = std::min(pvDay, loadDay);
-    double surplusDay = std::max(0.0, pvDay - loadDay);
-    double deficitDay = std::max(0.0, loadDay - pvDay);
-
-    double charge = std::min(surplusDay, battUsableKwh);
-    double remainingSurplus = surplusDay - charge;
-
-    double acNight = std::min(pvNight, loadNight);
-    double nightNeed = std::max(0.0, loadNight - pvNight);
-    double fromBatt = std::min(nightNeed, charge);
-    acNight += fromBatt;
-
-    // déficit jour non couvert par PV (rare) — pas de discharge matin
-    Q_UNUSED(deficitDay);
-
-    *autoconso = acDay + acNight;
-    *injected = remainingSurplus + std::max(0.0, pvNight - loadNight);
+    const double direct = std::min(E_m, loadDay);
+    const double surplus = std::max(0.0, E_m - direct);
+    // Le débit de charge est en énergie PV, la capacité et la demande en
+    // énergie stockée/restituée : le rendement ne doit être appliqué qu'une fois.
+    const double stored = std::min({surplus * eta, battUsableKwh * days, loadNight});
+    const double charged = eta > 0 ? stored / eta : 0;
+    *autoconso = direct + stored;
+    *injected = surplus - charged;
 }
 
 QVariantMap SizingEngine::run(const QVariantMap& input) const
 {
-    const double lat = input.value(QStringLiteral("lat"), 46.5).toDouble();
+    if (const QVariantMap error = YearPv::batteryParametersError(input); !error.isEmpty())
+        return error;
     const QVariantList weather = input.value(QStringLiteral("weatherData")).toList();
     const QVariantList monthlyKwh = input.value(QStringLiteral("monthlyKwh")).toList();
     const QVariantList monthlyLoss = input.value(QStringLiteral("monthlyLoss")).toList();
     const double annualLossPct = input.value(QStringLiteral("annualLossPct"), 0).toDouble();
-    const double losses = input.value(QStringLiteral("losses"), 14).toDouble();
-    const double tilt = input.value(QStringLiteral("tilt"), 30).toDouble();
-    const double azimuth = input.value(QStringLiteral("azimuth"), 0).toDouble();
     const double costPerKwc = input.value(QStringLiteral("costPerKwc"), 1200).toDouble();
     const double priceBase = input.value(QStringLiteral("priceBase"), 0.2516).toDouble();
     const double injectionPrice = input.value(QStringLiteral("injectionPrice"), 0.04).toDouble();
+    bool rateOk = false;
+    const double increasePct = input.value(QStringLiteral("electricityIncreasePct"), 100 * kElecEscalation).toDouble(&rateOk);
+    if (!rateOk || !std::isfinite(increasePct) || increasePct < 0 || increasePct > 25)
+        return {{QStringLiteral("error"), QStringLiteral("La hausse annuelle du prix de l’électricité doit être comprise entre 0 et 25 %.")}};
+    const double escalation = increasePct / 100;
     const QString strategy = input.value(QStringLiteral("strategy"), QStringLiteral("roi")).toString();
     const double coverageTarget = input.value(QStringLiteral("coverageTarget"), 70).toDouble() / 100.0;
     const double battKwh = input.value(QStringLiteral("battKwh"), 0).toDouble();
     const double dod = input.value(QStringLiteral("dod"), 80).toDouble();
-    const double dayShare = input.value(QStringLiteral("dayShare"), 0.55).toDouble();
+    const double dayShare = std::clamp(input.value(QStringLiteral("dayShare"), 0.55).toDouble(), 0.0, 1.0);
+    const double etaBatt = input.value(QStringLiteral("etaBatt"), 0.97).toDouble();
     const double battCostPerKwh = input.value(QStringLiteral("battCostPerKwh"), 400).toDouble();
-    const bool hybrid = battKwh > 0.05
+    const bool hybrid = battKwh > 0.0
                         || input.value(QStringLiteral("installType")).toString() == QLatin1String("hybrid");
 
+    if (const QVariantMap error = YearPv::loadParametersError(input); !error.isEmpty())
+        return error;
     double annualLoad = 0;
-    for (const QVariant& v : monthlyKwh)
-        annualLoad += v.toDouble();
-    if (annualLoad <= 0)
-        annualLoad = input.value(QStringLiteral("annualKwh"), 3500).toDouble();
-    if (annualLoad <= 0)
-        annualLoad = 3500;
-
-    // Pertes système effectives : pertes techniques + ombrage annuel si pas de courbe mensuelle
-    double effLosses = losses;
-    {
-        QVariantMap tree = input.value(QStringLiteral("lossTree")).toMap();
-        if (tree.isEmpty())
-            tree = YearPv::defaultLossTree(losses);
-        const double f = YearPv::effectiveLossFactor(
-            {{QStringLiteral("lossTree"), tree}, {QStringLiteral("losses"), losses}});
-        effLosses = (1.0 - f) * 100.0;
+    if (!monthlyKwh.isEmpty()) {
+        for (const QVariant& v : monthlyKwh)
+            annualLoad += v.toDouble();
+    } else {
+        const QVariant value = input.value(QStringLiteral("annualKwh"), 3500);
+        bool ok = false;
+        annualLoad = value.toDouble(&ok);
+        if (value.isNull() || !ok || !std::isfinite(annualLoad) || annualLoad < 0)
+            return {{QStringLiteral("ok"), false}, {QStringLiteral("error"),
+                     QStringLiteral("Consommation annuelle invalide : une valeur finie et positive ou nulle est requise.")}};
     }
-    if (monthlyLoss.isEmpty() && annualLossPct > 0)
-        effLosses = effLosses + annualLossPct * (1.0 - effLosses / 100.0);
+
+    if (!std::isfinite(annualLoad))
+        return {{QStringLiteral("ok"), false}, {QStringLiteral("error"),
+                 QStringLiteral("Consommation annuelle invalide : somme trop élevée.")}};
 
     const QString energyMode = input.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString();
     const QVariantMap hourlyWx = input.value(QStringLiteral("hourlyWeatherData")).toMap();
-    const bool studyYield = energyMode == QLatin1String("study")
-                            && hourlyWx.value(QStringLiteral("ghi")).toList().size() >= 24 * 30;
-    QVariantList studyMonthlyPerKwc;
+    const bool studyYield = energyMode == QLatin1String("study") && !hourlyWx.isEmpty();
+    if (studyYield && !YearPv::hasCompleteHourlyYear(hourlyWx))
+        return YearPv::incompleteHourlyYearError();
+    if (!studyYield && !SolarMath::hasCompleteMonthlyWeather(weather))
+        return SolarMath::incompleteMonthlyWeatherError();
+    const auto fastMonths = studyYield ? QVector<YearPv::FastMonth>{} : YearPv::monthlyFast(weather, input);
+    QVariantMap studyInput = input;
+    double studyIncident = 0;
     if (studyYield) {
-        QVariantMap yp = input;
-        yp.insert(QStringLiteral("losses"), losses);
-        QVariantMap tree = input.value(QStringLiteral("lossTree")).toMap();
-        if (tree.isEmpty())
-            tree = YearPv::defaultLossTree(losses);
-        yp.insert(QStringLiteral("lossTree"), tree);
-        if (input.contains(QStringLiteral("halfHourlyKeep")))
-            yp.insert(QStringLiteral("halfHourlyKeep"), input.value(QStringLiteral("halfHourlyKeep")));
-        else if (!monthlyLoss.isEmpty()) {
-            // Pas de keep horaire : ombrage déjà dans monthlyLoss plus bas
-        }
-        studyMonthlyPerKwc = YearPv::monthlyYieldPerKwc(hourlyWx, yp);
+        studyInput.insert(QStringLiteral("useInverterModel"), false);
+        QVector<YearPv::StudyMonth> months;
+        studyInput.insert(QStringLiteral("pvSlots"), YearPv::studySlotsAndMonths(hourlyWx, studyInput, months));
+        for (const auto& month : months)
+            studyIncident += month.incident;
+        studyInput.insert(QStringLiteral("useInverterModel"), input.value(QStringLiteral("useInverterModel"), false));
     }
 
     const QString limitMode = input.value(QStringLiteral("limitMode"), QStringLiteral("none")).toString();
@@ -135,18 +175,18 @@ QVariantMap SizingEngine::run(const QVariantMap& input) const
         const double panelArea = input.value(QStringLiteral("panelAreaM2"), 2.0).toDouble();
         const double panelWp = input.value(QStringLiteral("panelWp"), 400).toDouble();
         const int n = static_cast<int>(std::floor(area / std::max(0.5, panelArea)));
-        maxPpeak = std::max(0.1, n * panelWp / 1000.0);
+        maxPpeak = std::max(0.0, n * panelWp / 1000.0);
     }
 
-    SolarMath sm;
     Finance fin;
     QVariantList candidates;
     QVariantMap best;
     const double battUsable = battKwh * (dod / 100.0);
 
-    const int stepMin = static_cast<int>(std::round(minPpeak * 10));
-    const int stepMax = static_cast<int>(std::round(maxPpeak * 10));
-    // Coût total forcé (ex. devis) pour limite fixed/panels — sinon Ppeak × €/kWc
+    const bool fixedPower = limitMode == QLatin1String("fixed") || limitMode == QLatin1String("panels");
+    const int stepMin = fixedPower ? 0 : static_cast<int>(std::ceil(minPpeak * 10 - 1e-9));
+    const int stepMax = fixedPower ? 0 : static_cast<int>(std::floor(maxPpeak * 10 + 1e-9));
+    // Coût total forcé (saisi par l'installateur) pour limite fixed/panels — sinon Ppeak × €/kWc
     const bool hasFixedCost = input.contains(QStringLiteral("systemCost"))
                               && input.value(QStringLiteral("systemCost")).toDouble() > 0
                               && (limitMode == QLatin1String("fixed")
@@ -154,121 +194,67 @@ QVariantMap SizingEngine::run(const QVariantMap& input) const
     const double fixedSystemCost = input.value(QStringLiteral("systemCost")).toDouble();
 
     for (int step = stepMin; step <= stepMax; ++step) {
-        const double Ppeak = step * 0.1;
+        const double Ppeak = fixedPower ? minPpeak : step * 0.1;
         double systemCost = hasFixedCost ? fixedSystemCost : (Ppeak * costPerKwc);
-        if (hybrid && battKwh > 0)
+        if (!hasFixedCost && hybrid && battKwh > 0)
             systemCost += battKwh * battCostPerKwh;
 
-        const QVariantMap annual = sm.gridSystemAnnual({
-            {QStringLiteral("lat"), lat},
-            {QStringLiteral("weatherData"), weather},
-            {QStringLiteral("Ppeak"), Ppeak},
-            {QStringLiteral("losses"), effLosses},
-            {QStringLiteral("tilt"), tilt},
-            {QStringLiteral("azimuth"), azimuth},
-            {QStringLiteral("systemCost"), systemCost},
-            {QStringLiteral("kwhPrice"), priceBase},
-        });
-        double E = annual.value(QStringLiteral("E_annual")).toDouble();
+        double E = 0;
         double autoconso = 0;
         double injected = 0;
-        QVariantList months = annual.value(QStringLiteral("monthly")).toList();
-        bool studyBalanceDone = false;
-        if (studyYield && studyMonthlyPerKwc.size() >= 12) {
-            E = 0;
-            QVariantList rebuilt;
-            for (int i = 0; i < 12; ++i) {
-                double E_m = studyMonthlyPerKwc[i].toDouble() * Ppeak;
-                if (!input.contains(QStringLiteral("halfHourlyKeep"))
-                    || input.value(QStringLiteral("halfHourlyKeep")).toList().isEmpty())
-                    E_m *= shadeFactor(monthlyLoss, i);
-                E += E_m;
-                QVariantMap row;
-                if (i < months.size())
-                    row = months[i].toMap();
-                row.insert(QStringLiteral("E_month"), E_m);
-                rebuilt.append(row);
-            }
-            months = rebuilt;
-
-            // Autoconso / injection au pas 30 min (aligné horizon / analyse journalière)
-            const double dailyFromAnnual = annualLoad / 365.0;
-            const double dailyKwh = input.value(QStringLiteral("loadDayKwh")).isValid()
-                                           || input.value(QStringLiteral("loadNightKwh")).isValid()
-                                       ? (input.value(QStringLiteral("loadDayKwh"), 0).toDouble()
-                                          + input.value(QStringLiteral("loadNightKwh"), 0).toDouble())
-                                       : (input.value(QStringLiteral("dailyKwh"), dailyFromAnnual).toDouble() > 0
-                                              ? input.value(QStringLiteral("dailyKwh")).toDouble()
-                                              : dailyFromAnnual);
-            QVariantMap sp = input;
-            QVariantMap tree = input.value(QStringLiteral("lossTree")).toMap();
-            if (tree.isEmpty())
-                tree = YearPv::defaultLossTree(losses);
-            sp.insert(QStringLiteral("lossTree"), tree);
-            sp.insert(QStringLiteral("losses"), losses);
+        double incident = 0;
+        if (studyYield) {
+            QVariantMap sp = studyInput;
             sp.insert(QStringLiteral("Ppeak"), Ppeak);
-            sp.insert(QStringLiteral("dailyKwh"), dailyKwh > 0 ? dailyKwh : dailyFromAnnual);
+            // La consommation annuelle/mensuelle du dimensionnement est la
+            // référence, y compris si elle est nulle ou si l'année est bissextile.
+            if (monthlyKwh.isEmpty()) {
+                QVariantList distributed;
+                for (int month = 0; month < 12; ++month)
+                    distributed.append(annualLoad / 12.0);
+                sp.insert(QStringLiteral("monthlyKwh"), distributed);
+            }
             sp.insert(QStringLiteral("dayShare"), dayShare);
             sp.insert(QStringLiteral("battKwh"), hybrid ? battKwh : 0.0);
             sp.insert(QStringLiteral("dod"), dod);
             const QVariantMap study = YearPv::analyzeStudyYear(sp);
-            if (study.value(QStringLiteral("ok")).toBool()
-                || study.contains(QStringLiteral("autoconso"))) {
-                autoconso = study.value(QStringLiteral("autoconso")).toDouble();
-                injected = study.value(QStringLiteral("surplusYear"),
-                                       study.value(QStringLiteral("surplus"))).toDouble();
-                const double eStudy = study.value(QStringLiteral("E_annual"),
-                                                 study.value(QStringLiteral("pvYear"))).toDouble();
-                if (eStudy > 0)
-                    E = eStudy;
-                studyBalanceDone = true;
-            }
-        }
-        if (!studyBalanceDone) {
-            for (int i = 0; i < months.size(); ++i) {
-                double E_m = months[i].toMap().value(QStringLiteral("E_month")).toDouble();
-                if (!studyYield)
-                    E_m *= shadeFactor(monthlyLoss, i);
+            if (!study.value(QStringLiteral("ok")).toBool())
+                return study;
+            const auto energy = study.value(QStringLiteral("energy")).toMap();
+            E = energy.value(QStringLiteral("pv")).toDouble();
+            incident = studyIncident;
+            autoconso = energy.value(QStringLiteral("autoconso")).toDouble();
+            injected = energy.value(QStringLiteral("surplus")).toDouble();
+        } else {
+            for (int i = 0; i < fastMonths.size(); ++i) {
+                const auto& month = fastMonths[i];
+                const double E_m = month.acYield * Ppeak;
+                E += E_m;
+                incident += month.incident;
                 const double load_m = monthLoad(monthlyKwh, i, annualLoad);
-                if (hybrid && battUsable > 0) {
-                    double ac = 0, inj = 0;
-                    hybridMonth(E_m, load_m, dayShare, battUsable, &ac, &inj);
-                    autoconso += ac;
-                    injected += inj;
-                } else {
-                    const double ac = std::min(E_m, load_m);
-                    autoconso += ac;
-                    injected += std::max(0.0, E_m - load_m);
-                }
+                double ac = 0, inj = 0;
+                hybridMonth(E_m, load_m, dayShare, hybrid ? battUsable : 0.0,
+                            etaBatt, kDaysInMonth[static_cast<size_t>(i)], &ac, &inj);
+                autoconso += ac;
+                injected += inj;
             }
         }
-        // Recalcule E après shade mensuel (sauf study avec keep déjà dans YearPv)
-        if (!studyYield && !monthlyLoss.isEmpty()) {
-            E = 0;
-            for (int i = 0; i < months.size(); ++i) {
-                double E_m = months[i].toMap().value(QStringLiteral("E_month")).toDouble();
-                E += E_m * shadeFactor(monthlyLoss, i);
-            }
-        } else if (studyYield) {
-            // E déjà construit depuis study / analyzeStudyYear
-        }
-
-        const double savings = autoconso * priceBase + injected * injectionPrice;
-        const QVariant payback = fin.calcPayback(systemCost, savings);
+        const double selfUseSavings = autoconso * priceBase;
+        const double surplusRevenue = injected * injectionPrice;
+        const double savings = selfUseSavings + surplusRevenue;
+        const QVariantMap finOpts{{QStringLiteral("elecEscalation"), escalation},
+                                  {QStringLiteral("fixedAnnualRevenue"), surplusRevenue}};
+        const QVariant payback = fin.calcPayback(systemCost, savings, finOpts);
         const double coverage = annualLoad > 0 ? autoconso / annualLoad : 0;
         const double autoconsoRate = E > 0 ? autoconso / E : 0;
         const double incentive = fin.calcFrenchIncentive(Ppeak);
-        const double npv = fin.calcNPV(systemCost, savings,
-                                       {{QStringLiteral("lifetime"), 25},
-                                        {QStringLiteral("discountRate"), 0.03},
-                                        {QStringLiteral("panelDegradation"), 0.005}});
-        const double H = annual.value(QStringLiteral("H_annual")).toDouble();
-        // PR après ombrage / étude (pas le PR pré-shade de gridSystemAnnual)
-        const double prFinal = (Ppeak > 0 && H > 0) ? (E / (Ppeak * H))
-                                                    : annual.value(QStringLiteral("PR")).toDouble();
+        QVariantMap npvOpts = finOpts;
+        npvOpts.insert(QStringLiteral("discountRate"), 0.03);
+        const double npv = fin.calcNPV(systemCost, savings, npvOpts);
+        const double prFinal = incident > 0 ? E / (Ppeak * incident) : 0;
         const double lcoeFinal = [&]() {
             if (systemCost <= 0 || E <= 0)
-                return annual.value(QStringLiteral("LCOE")).toDouble();
+                return 0.0;
             const double omAnnual = systemCost * 0.005;
             const double inverterRpl = systemCost * 0.12;
             double cumCost = systemCost;
@@ -281,16 +267,23 @@ QVariantMap SizingEngine::run(const QVariantMap& input) const
         }();
 
         QVariantMap c{
-            {QStringLiteral("Ppeak"), std::round(Ppeak * 10) / 10},
+            {QStringLiteral("Ppeak"), Ppeak},
             {QStringLiteral("E_annual"), int(std::lround(E))},
             {QStringLiteral("autoconso"), int(std::lround(autoconso))},
             {QStringLiteral("injected"), int(std::lround(injected))},
             {QStringLiteral("savings"), int(std::lround(savings))},
+            {QStringLiteral("selfUseSavings"), selfUseSavings},
+            {QStringLiteral("surplusRevenue"), surplusRevenue},
             {QStringLiteral("systemCost"), int(std::lround(systemCost))},
             {QStringLiteral("coverage"), std::round(coverage * 1000) / 10},
             {QStringLiteral("autoconsoRate"), std::round(autoconsoRate * 1000) / 10},
             {QStringLiteral("payback"), payback},
+            {QStringLiteral("paybackStatus"), (!std::isfinite(systemCost) || !std::isfinite(savings) || systemCost <= 0 || savings <= 0)
+                 ? QStringLiteral("not_computable")
+                 : (payback.isValid() ? QStringLiteral("reached") : QStringLiteral("not_reached"))},
             {QStringLiteral("PR"), std::round(prFinal * 1000) / 1000},
+            {QStringLiteral("prBasis"), QVariantMap{{QStringLiteral("energy"), E},
+                {QStringLiteral("irradiation"), incident}, {QStringLiteral("power"), Ppeak}}},
             {QStringLiteral("LCOE"), std::round(lcoeFinal * 10000) / 10000},
             {QStringLiteral("incentive"), int(std::lround(incentive))},
             {QStringLiteral("npv"), int(std::lround(npv))},
@@ -341,9 +334,21 @@ QVariantMap SizingEngine::run(const QVariantMap& input) const
     return {{QStringLiteral("best"), best},
             {QStringLiteral("candidates"), candidates},
             {QStringLiteral("annualLoad"), annualLoad},
+            {QStringLiteral("paybackAssumptions"), fin.paybackAssumptions({{QStringLiteral("elecEscalation"), escalation},
+                                                                {QStringLiteral("fixedAnnualRevenue"), true}})},
+            // Valeurs effectivement utilisées, après application des valeurs par défaut.
+            // Elles restent associées au résultat même si le formulaire change ensuite.
+            {QStringLiteral("financeInputs"), QVariantMap{
+                {QStringLiteral("version"), 1},
+                {QStringLiteral("priceBase"), priceBase},
+                 {QStringLiteral("electricityIncreasePct"), increasePct},
+                {QStringLiteral("priceBaseDefault"), !input.contains(QStringLiteral("priceBase"))},
+                {QStringLiteral("injectionPrice"), injectionPrice},
+                {QStringLiteral("injectionPriceDefault"), !input.contains(QStringLiteral("injectionPrice"))}}},
             {QStringLiteral("strategy"), strategy},
             {QStringLiteral("hybrid"), hybrid && battKwh > 0},
-            {QStringLiteral("shadeApplied"), !monthlyLoss.isEmpty() || annualLossPct > 0}};
+            {QStringLiteral("shadeApplied"), !monthlyLoss.isEmpty() || annualLossPct > 0
+                                              || !input.value(QStringLiteral("halfHourlyKeep")).toList().isEmpty()}};
 }
 
 } // namespace ose

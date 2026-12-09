@@ -571,8 +571,7 @@ OseTabPage {
                 const form = Object.assign({}, Projects.currentProject.formState || {})
                 if (r.terrain !== undefined) {
                     const t = r.terrain
-                    if (t.tilt !== undefined) { terrainTilt.text = String(t.tilt); form.tilt = t.tilt }
-                    if (t.azimuth !== undefined) { terrainAz.text = String(t.azimuth); form.azimuth = t.azimuth }
+                    // Le DEM décrit le sol, pas la géométrie des panneaux saisie pour le projet.
                     if (t.elevation !== undefined) form.terrainElev = t.elevation
                     patch.terrain = Object.assign({}, t, {
                         lat: Number(latField.text), lon: Number(lonField.text),

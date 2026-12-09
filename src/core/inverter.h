@@ -10,6 +10,7 @@ class InverterSizing : public QObject {
 public:
     explicit InverterSizing(QObject* parent = nullptr);
 
+    // maxSeries tient compte du MPPT et de la Voc à froid (maxVocSeries).
     Q_INVOKABLE QVariantMap calcStringing(const QVariantMap& panel,
                                           const QVariantMap& inverter) const;
     /** Contrôle panneau + onduleur + batterie. Ne bloque jamais la sélection :

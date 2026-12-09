@@ -62,6 +62,8 @@ public:
     Q_INVOKABLE void startUpdate();
     Q_INVOKABLE void download();
     Q_INVOKABLE void install();
+    // Appelé après la barrière asynchrone de sauvegarde et d'historique.
+    Q_INVOKABLE void installAfterSave();
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void acknowledgeNotes();
     /** À appeler périodiquement (Timer QML) pour remonter le statut PackageInstaller. */
@@ -72,12 +74,15 @@ signals:
     void progressChanged();
     void changelogChanged();
     void statusMessageChanged();
+    void installRequested();
 
 private:
     void setState(State s);
     void setStatusMessage(const QString& msg);
     void rebuildDerivedNotes();
     void startApkDownload(const QUrl& url, bool apiAsset);
+    void verifyDownloadedPackage(qint64 size);
+    bool discardUnverifiedPackage();
     bool installDownloadedPackage();
     QString packageSuffix() const;
     static QString formatEntries(const QVariantList& entries);
@@ -91,6 +96,9 @@ private:
     QVariantList m_changelog;
     QString m_apkUrl;
     QString m_apkApiUrl;   // fallback api.github.com/.../assets/ID
+    QString m_assetName;
+    QString m_signatureUrl;
+    QByteArray m_packageSignature;
     QString m_releaseUrl;
     QString m_apkPath;
     QString m_statusMessage;

@@ -143,8 +143,8 @@ QVariantMap SiteShade::computeShading(double lat, const QVariantList& points,
         halfHourlyKeep.append(QVariant(keepRow));
 
         const double frac = beam > 0 ? lost / beam : 0;
-        monthly.append(frac);
-        sumBeam += ghi * beamShare;
+        monthly.append(frac * beamShare);
+        sumBeam += ghi;
         sumLost += ghi * beamShare * frac;
     }
 
@@ -154,8 +154,6 @@ QVariantMap SiteShade::computeShading(double lat, const QVariantList& points,
 
     return {{QStringLiteral("monthly"), monthly},
             {QStringLiteral("halfHourlyKeep"), halfHourlyKeep},
-            {QStringLiteral("halfHourlyKeepElectrical"),
-             YearPv::electricalKeepTable(halfHourlyKeep, 3, 1.0)},
             {QStringLiteral("annualLossPct"), annual}};
 }
 

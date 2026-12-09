@@ -3,8 +3,12 @@
 #include "constants.h"
 #include "year_pv.h"
 
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ose {
 namespace {
@@ -29,7 +33,7 @@ double monthShadeFactor(const QVariantList& monthlyLoss, int month0, double annu
         return 1.0 - std::clamp(loss, 0.0, 0.95);
     }
     if (annualLossPct > 0)
-        return 1.0 - std::clamp(annualLossPct > 1.0 ? annualLossPct / 100.0 : annualLossPct, 0.0, 0.95);
+        return 1.0 - std::clamp(annualLossPct / 100.0, 0.0, 0.95);
     return 1.0;
 }
 
@@ -92,7 +96,7 @@ double scoredIrradiation(double lat, double tilt, double az,
                     k = 0.5 * (std::clamp(row[s0].toDouble(), 0.0, 1.0)
                                + std::clamp(row[s1].toDouble(), 0.0, 1.0));
                 }
-                total += irr * k;
+                total += irr * k * kDaysInMonth[i] / 1000.0;
             }
         }
         return total;
@@ -109,6 +113,23 @@ double scoredIrradiation(double lat, double tilt, double az,
 } // namespace
 
 SolarMath::SolarMath(QObject* parent) : QObject(parent) {}
+
+double SolarMath::fastShadeFactor(const QVariantMap& params, int month0, double lat, double GHI,
+                                  double DHI, double tilt, double azimuth)
+{
+    const QVariantList keep = params.value(QStringLiteral("halfHourlyKeep")).toList();
+    if (keep.isEmpty())
+        return YearPv::monthlyShadeKeep(params.value(QStringLiteral("monthlyLoss")).toList(), month0,
+                                        params.value(QStringLiteral("annualLossPct"), 0).toDouble());
+    double unshaded = 0, shaded = 0;
+    for (int h = 0; h < 24; ++h) {
+        const double irr = std::max(0.0, hourlyIrradiance(lat, month0 + 1, h, GHI, DHI, tilt, azimuth));
+        unshaded += irr;
+        shaded += irr * (YearPv::keepAt(keep, month0, h * 2)
+                         + YearPv::keepAt(keep, month0, h * 2 + 1)) * 0.5;
+    }
+    return unshaded > 0 ? shaded / unshaded : 1.0;
+}
 
 int SolarMath::midMonthDay(int month)
 {
@@ -296,9 +317,9 @@ double SolarMath::pvProduction(double Htilt, double Ppeak, double losses, double
     const double Htilt_daily = Htilt / days;
     const double sunH = std::max(3.0, daylightHours(lat, month));
     const double G_eff = Htilt_daily > 0 ? (Htilt_daily * 1000) / sunH : 0;
-    const double Tcell = (Tavg > 0 || Tavg == 0 ? Tavg : 15) + (45 - 20) * G_eff / 800;
+    const double Tcell = Tavg + (45 - 20) * G_eff / 800;
     const double PR_temp = 1 + gamma * std::max(0.0, Tcell - 25);
-    const double PR_total = std::max(0.5, (1 - losses / 100) * std::min(1.0, PR_temp));
+    const double PR_total = std::clamp((1 - losses / 100) * std::min(1.0, PR_temp), 0.0, 1.0);
     return Htilt * Ppeak * PR_total;
 }
 
@@ -408,7 +429,7 @@ std::vector<MonthWeather> SolarMath::weatherFromVariant(const QVariantList& list
         w.name = m.value(QStringLiteral("name")).toString();
         w.GHI = m.value(QStringLiteral("GHI")).toDouble();
         w.DHI = m.value(QStringLiteral("DHI")).toDouble();
-        w.T_avg = m.value(QStringLiteral("T_avg"), 15).toDouble();
+        w.T_avg = m.value(QStringLiteral("T_avg"), m.value(QStringLiteral("temp"), 15)).toDouble();
         out.push_back(w);
     }
     return out;
@@ -417,6 +438,8 @@ std::vector<MonthWeather> SolarMath::weatherFromVariant(const QVariantList& list
 QVariantMap SolarMath::optimalTilt(double lat, const QVariantList& weatherData,
                                    bool optimizeAzimuth, const QVariantMap& shade) const
 {
+    if (weatherData.size() > 12)
+        return {};
     const auto weather = weatherFromVariant(weatherData);
     QVector<double> azimuths = {0};
     if (optimizeAzimuth)
@@ -428,6 +451,8 @@ QVariantMap SolarMath::optimalTilt(double lat, const QVariantList& weatherData,
     for (int tilt = 0; tilt <= 90; ++tilt) {
         for (double az : azimuths) {
             const double total = scoredIrradiation(lat, tilt, az, weather, shade);
+            if (!std::isfinite(total))
+                return {};
             if (total > bestTotal) {
                 bestTotal = total;
                 bestTilt = tilt;
@@ -441,72 +466,94 @@ QVariantMap SolarMath::optimalTilt(double lat, const QVariantList& weatherData,
             {QStringLiteral("shadeApplied"), !shade.isEmpty()}};
 }
 
+bool SolarMath::hasCompleteMonthlyWeather(const QVariantList& weather)
+{
+    if (weather.size() != 12)
+        return false;
+    for (int i = 0; i < weather.size(); ++i) {
+        const QVariantMap month = weather[i].toMap();
+        if (month.contains(QStringLiteral("month"))) {
+            bool ok = false;
+            const double n = month.value(QStringLiteral("month")).toDouble(&ok);
+            if (!ok || n != i + 1)
+                return false;
+        }
+        for (const char* key : {"GHI", "DHI"}) {
+            const QVariant value = month.value(QLatin1String(key));
+            bool ok = false;
+            const double n = value.toDouble(&ok);
+            if (value.isNull() || !ok || !std::isfinite(n) || n < 0)
+                return false;
+        }
+        const QString tempKey = month.contains(QStringLiteral("T_avg"))
+                                    ? QStringLiteral("T_avg") : QStringLiteral("temp");
+        if (month.contains(tempKey)) {
+            const QVariant value = month.value(tempKey);
+            bool ok = false;
+            const double n = value.toDouble(&ok);
+            if (value.isNull() || !ok || !std::isfinite(n))
+                return false;
+        }
+    }
+    return true;
+}
+
+QVariantMap SolarMath::incompleteMonthlyWeatherError()
+{
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"),
+        QStringLiteral("Météo mensuelle incomplète ou invalide : 12 mois sont nécessaires. Rechargez la météo.")}};
+}
+
 QVariantMap SolarMath::gridSystemAnnual(const QVariantMap& params) const
 {
-    const double lat = params.value(QStringLiteral("lat")).toDouble();
-    const auto weather = weatherFromVariant(params.value(QStringLiteral("weatherData")).toList());
-    const double Ppeak = params.value(QStringLiteral("Ppeak")).toDouble();
-    const double losses = params.value(QStringLiteral("losses"), 14).toDouble();
-    const double tilt = params.value(QStringLiteral("tilt"), 30).toDouble();
-    const double azimuth = params.value(QStringLiteral("azimuth"), 0).toDouble();
-    const QString tech = params.value(QStringLiteral("tech"), QStringLiteral("crystSi")).toString();
+    const auto weatherData = params.value(QStringLiteral("weatherData")).toList();
+    const double Ppeak = std::max(0.0, params.value(QStringLiteral("Ppeak"), 3).toDouble());
     const double systemCost = params.value(QStringLiteral("systemCost")).toDouble();
     const double kwhPrice = params.value(QStringLiteral("kwhPrice")).toDouble();
     const double co2Factor = params.value(QStringLiteral("co2Factor"), 0.052).toDouble();
     const QVariantList monthlyLoss = params.value(QStringLiteral("monthlyLoss")).toList();
     const double annualLossPct = params.value(QStringLiteral("annualLossPct"), 0).toDouble();
-    const QString energyMode = params.value(QStringLiteral("energyMode")).toString();
+    const QString energyMode = params.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString();
     const QVariantMap hourly = params.value(QStringLiteral("hourlyWeatherData")).toMap();
     const QVariantList halfKeep = params.value(QStringLiteral("halfHourlyKeep")).toList();
 
     QVariantList monthly;
     double E_annual = 0;
     double H_annual = 0;
-    bool usedStudy = false;
+    const bool usedStudy = energyMode == QLatin1String("study") && !hourly.isEmpty();
+    if (usedStudy && !YearPv::hasCompleteHourlyYear(hourly))
+        return YearPv::incompleteHourlyYearError();
+    if (!usedStudy && !hasCompleteMonthlyWeather(weatherData))
+        return incompleteMonthlyWeatherError();
 
-    // Mode étude : même moteur que dimensionnement / balances (ombrage 30 min inclus)
-    if (energyMode == QLatin1String("study")
-        && hourly.value(QStringLiteral("ghi")).toList().size() >= 24 * 30 && Ppeak > 0) {
-        QVariantMap yp = params;
-        QVariantMap tree = params.value(QStringLiteral("lossTree")).toMap();
-        if (tree.isEmpty())
-            tree = YearPv::defaultLossTree(losses);
-        yp.insert(QStringLiteral("lossTree"), tree);
-        yp.insert(QStringLiteral("losses"), losses);
-        if (!halfKeep.isEmpty())
-            yp.insert(QStringLiteral("halfHourlyKeep"), halfKeep);
-        const QVariantList perKwc = YearPv::monthlyYieldPerKwc(hourly, yp);
-        if (perKwc.size() >= 12) {
-            usedStudy = true;
-            for (size_t i = 0; i < weather.size() && static_cast<int>(i) < 12; ++i) {
-                const int month = static_cast<int>(i) + 1;
-                const double Htilt = tiltedIrradiation(weather[i].GHI, weather[i].DHI, lat, tilt,
-                                                       azimuth, month);
-                double E = perKwc[static_cast<int>(i)].toDouble() * Ppeak;
-                // Keep déjà dans YearPv ; sinon appliquer courbe mensuelle
-                if (halfKeep.isEmpty())
-                    E *= monthShadeFactor(monthlyLoss, static_cast<int>(i), annualLossPct);
-                E_annual += E;
-                H_annual += Htilt;
-                monthly.append(QVariantMap{
-                    {QStringLiteral("month"), month},
-                    {QStringLiteral("name"), weather[i].name},
-                    {QStringLiteral("GHI"), weather[i].GHI},
-                    {QStringLiteral("Htilt"), std::round(Htilt * 10) / 10},
-                    {QStringLiteral("E_month"), std::round(E * 10) / 10},
-                    {QStringLiteral("T_avg"), weather[i].T_avg},
-                });
-            }
+    // En étude, le numérateur et le dénominateur du PR sont issus des mêmes créneaux.
+    if (usedStudy) {
+        QVariantMap studyParams = params;
+        studyParams.insert(QStringLiteral("Ppeak"), Ppeak);
+        const auto study = YearPv::monthlyStudy(hourly, studyParams);
+        static const char* names[] = {"Jan", "Fév", "Mar", "Avr", "Mai", "Jun",
+                                      "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"};
+        for (int i = 0; i < study.size(); ++i) {
+            const auto& stats = study[i];
+            const double E = stats.acEnergy;
+            E_annual += E;
+            H_annual += stats.incident;
+            monthly.append(QVariantMap{
+                {QStringLiteral("month"), i + 1},
+                {QStringLiteral("name"), QString::fromUtf8(names[i])},
+                {QStringLiteral("GHI"), std::round(stats.horizontal * 10) / 10},
+                {QStringLiteral("Htilt"), std::round(stats.incident * 10) / 10},
+                {QStringLiteral("E_month"), std::round(E * 10) / 10},
+                {QStringLiteral("T_avg"), stats.temperature},
+            });
         }
-    }
-
-    if (!usedStudy) {
-        for (size_t i = 0; i < weather.size(); ++i) {
-            const int month = static_cast<int>(i) + 1;
-            const double Htilt = tiltedIrradiation(weather[i].GHI, weather[i].DHI, lat, tilt,
-                                                   azimuth, month);
-            double E = pvProduction(Htilt, Ppeak, losses, weather[i].T_avg, tech, month, lat);
-            E *= monthShadeFactor(monthlyLoss, static_cast<int>(i), annualLossPct);
+    } else {
+        const auto weather = weatherFromVariant(weatherData);
+        const auto fast = YearPv::monthlyFast(weatherData, params);
+        for (int i = 0; i < fast.size(); ++i) {
+            const int month = i + 1;
+            const double Htilt = fast[i].incident;
+            const double E = fast[i].acYield * Ppeak;
             E_annual += E;
             H_annual += Htilt;
             monthly.append(QVariantMap{
@@ -521,7 +568,8 @@ QVariantMap SolarMath::gridSystemAnnual(const QVariantMap& params) const
     }
 
     const double PR = H_annual > 0 && Ppeak > 0 ? E_annual / (Ppeak * H_annual) : 0;
-    const double CF = E_annual / (Ppeak * 8760);
+    const double hours = usedStudy ? hourly.value(QStringLiteral("ghi")).toList().size() : 8760;
+    const double CF = Ppeak > 0 ? E_annual / (Ppeak * hours) : 0;
     const double omAnnual = systemCost * 0.005;
     const double inverterRpl = systemCost * 0.12;
     double cumCost = systemCost;
@@ -539,13 +587,15 @@ QVariantMap SolarMath::gridSystemAnnual(const QVariantMap& params) const
         {QStringLiteral("E_annual"), int(std::lround(E_annual))},
         {QStringLiteral("H_annual"), int(std::lround(H_annual))},
         {QStringLiteral("PR"), std::round(PR * 1000) / 1000},
+        {QStringLiteral("prBasis"), QVariantMap{{QStringLiteral("energy"), E_annual},
+             {QStringLiteral("irradiation"), H_annual}, {QStringLiteral("power"), Ppeak}}},
         {QStringLiteral("CF"), std::round(CF * 10000) / 100},
         {QStringLiteral("ROI"), std::round(ROI * 10) / 10},
         {QStringLiteral("LCOE"), std::round(LCOE * 10000) / 10000},
         {QStringLiteral("CO2"), int(std::lround(CO2))},
         {QStringLiteral("specificYield"), Ppeak > 0 ? int(std::lround(E_annual / Ppeak)) : 0},
         {QStringLiteral("shadeApplied"),
-         !monthlyLoss.isEmpty() || annualLossPct > 0 || !halfKeep.isEmpty() || usedStudy},
+         !monthlyLoss.isEmpty() || annualLossPct > 0 || !halfKeep.isEmpty()},
         {QStringLiteral("energyMode"), usedStudy ? QStringLiteral("study") : QStringLiteral("fast")},
     };
 }
@@ -586,9 +636,155 @@ QVariantList SolarMath::offgridSystem(const QVariantMap& params) const
     return out;
 }
 
+namespace {
+struct PreparedSolarInputs {
+    QString error;
+    QVariantList weather;
+    QVariantMap shade;
+};
+
+PreparedSolarInputs prepareSolarInputs(double lat, const QVariantList& weatherData, const QVariantMap& shade)
+{
+    PreparedSolarInputs prepared;
+    QString& error = prepared.error;
+    QVariantList& weather = prepared.weather;
+    QVariantMap& normalizedShade = prepared.shade;
+    auto number = [&error](const QVariant& value, double& out) {
+        bool ok = false;
+        out = value.toDouble(&ok);
+        if (!ok || !std::isfinite(out)) {
+            error = QStringLiteral("Les données météo ou d’ombrage contiennent une valeur invalide.");
+            return false;
+        }
+        return true;
+    };
+    if (!std::isfinite(lat) || lat < -90 || lat > 90)
+        error = QStringLiteral("La latitude doit être comprise entre -90 et 90 degrés.");
+    else if (weatherData.size() != 12)
+        error = QStringLiteral("La météo doit contenir exactement 12 mois.");
+    else {
+        // Copier seulement les valeurs nécessaires, sans objets JavaScript associés au thread GUI.
+        for (const QVariant& item : weatherData) {
+            const QVariantMap month = item.toMap();
+            double ghi = 0, dhi = 0;
+            if (!number(month.value(QStringLiteral("GHI")), ghi)
+                || !number(month.value(QStringLiteral("DHI")), dhi))
+                break;
+            weather.append(QVariantMap{{QStringLiteral("GHI"), ghi},
+                                       {QStringLiteral("DHI"), dhi}});
+        }
+    }
+    if (error.isEmpty()) {
+        const QVariantList halfKeep = shade.value(QStringLiteral("halfHourlyKeep")).toList();
+        if (halfKeep.size() >= 12) {
+            QVariantList rows;
+            for (int i = 0; i < 12 && error.isEmpty(); ++i) {
+                const QVariantList source = halfKeep[i].toList();
+                QVariantList row;
+                // Une ligne incomplète est ignorée par le modèle existant.
+                if (source.size() >= 48) {
+                    for (int j = 0; j < 48; ++j) {
+                        double keep = 0;
+                        if (!number(source[j], keep))
+                            break;
+                        row.append(keep);
+                    }
+                }
+                rows.append(QVariant(row));
+            }
+            normalizedShade.insert(QStringLiteral("halfHourlyKeep"), rows);
+        } else {
+            const QVariantList losses = shade.value(QStringLiteral("monthlyLoss")).toList();
+            QVariantList monthly;
+            for (qsizetype i = 0; i < std::min<qsizetype>(losses.size(), 12); ++i) {
+                double loss = 0;
+                if (!number(losses[i], loss))
+                    break;
+                monthly.append(loss);
+            }
+            normalizedShade.insert(QStringLiteral("monthlyLoss"), monthly);
+            if (error.isEmpty() && monthly.size() < 12) {
+                double annual = 0;
+                if (number(shade.value(QStringLiteral("annualLossPct"), 0), annual))
+                    normalizedShade.insert(QStringLiteral("annualLossPct"), annual);
+            }
+        }
+    }
+
+    return prepared;
+}
+} // namespace
+
+int SolarMath::heatmapAsync(double lat, const QVariantList& weatherData, const QVariantMap& shade)
+{
+    const int requestId = ++m_nextHeatmapRequestId;
+    const PreparedSolarInputs prepared = prepareSolarInputs(lat, weatherData, shade);
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId] {
+        const QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        emit heatmapReady(requestId, result);
+    });
+    watcher->setFuture(QtConcurrent::run([lat, prepared] {
+        if (!prepared.error.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), prepared.error}};
+        try {
+            SolarMath worker;
+            const QVariantList heat = worker.tiltAzimuthHeatmap(lat, prepared.weather, prepared.shade);
+            if (heat.isEmpty())
+                return QVariantMap{{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), QStringLiteral("Les valeurs météo produisent un résultat hors limites.")}};
+            return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("heat"), heat}};
+        } catch (const std::exception& e) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QString::fromUtf8(e.what())}};
+        } catch (...) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("Erreur inattendue pendant l’optimisation.")}};
+        }
+    }));
+    return requestId;
+}
+
+int SolarMath::optimalTiltAsync(double lat, const QVariantList& weatherData,
+                                bool optimizeAzimuth, const QVariantMap& shade)
+{
+    const int requestId = ++m_nextOptimalTiltRequestId;
+    const PreparedSolarInputs prepared = prepareSolarInputs(lat, weatherData, shade);
+    const bool shadeProvided = !shade.isEmpty();
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId] {
+        const QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        emit optimalTiltReady(requestId, result);
+    });
+    watcher->setFuture(QtConcurrent::run([lat, optimizeAzimuth, prepared, shadeProvided] {
+        if (!prepared.error.isEmpty())
+            return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("error"), prepared.error}};
+        try {
+            SolarMath worker;
+            QVariantMap optimum = worker.optimalTilt(lat, prepared.weather, optimizeAzimuth, prepared.shade);
+            if (optimum.isEmpty())
+                return QVariantMap{{QStringLiteral("ok"), false},
+                    {QStringLiteral("error"), QStringLiteral("Les valeurs météo produisent un résultat hors limites.")}};
+            optimum.insert(QStringLiteral("shadeApplied"), shadeProvided);
+            return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("optimum"), optimum}};
+        } catch (const std::exception& e) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QString::fromUtf8(e.what())}};
+        } catch (...) {
+            return QVariantMap{{QStringLiteral("ok"), false},
+                               {QStringLiteral("error"), QStringLiteral("Erreur inattendue pendant l’optimisation.")}};
+        }
+    }));
+    return requestId;
+}
+
 QVariantList SolarMath::tiltAzimuthHeatmap(double lat, const QVariantList& weatherData,
                                            const QVariantMap& shade) const
 {
+    if (weatherData.size() > 12)
+        return {};
     const auto weather = weatherFromVariant(weatherData);
     const QVector<int> tilts = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90};
     const QVector<int> azimuths = {-90, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 90};
@@ -597,6 +793,10 @@ QVariantList SolarMath::tiltAzimuthHeatmap(double lat, const QVariantList& weath
     for (int tilt : tilts) {
         for (int az : azimuths) {
             const double total = scoredIrradiation(lat, tilt, az, weather, shade);
+            if (!std::isfinite(total)
+                || total > double(std::numeric_limits<int>::max()) - 0.5
+                || total < double(std::numeric_limits<int>::min()) + 0.5)
+                return {};
             if (total > maxVal)
                 maxVal = total;
             results.append(QVariantMap{{QStringLiteral("tilt"), tilt},

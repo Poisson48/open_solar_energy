@@ -15,7 +15,192 @@ OseTabPage {
     property var estimateHint: ({})
     property bool isHybrid: (Projects.currentProject.installType || "grid") === "hybrid"
     property bool syncing: false
+    property bool importingEnedis: false
+    property int enedisRequest: -1
+    property string enedisProjectId: ""
+    property string enedisInputs: ""
+    property bool calculatingSizing: false
+    property bool sizingProjectChanged: false
+    property bool sizingApplying: false
+    property int sizingRequest: -1
+    property int sizingBasisRequest: -1
+    property var sizingCommit: null
+    property string sizingProjectId: ""
+    property string sizingInputs: ""
+    property var sizingFinish: null
+    property bool optimizingTilt: false
+    property bool optimumStale: false
+    property bool optimumApplying: false
+    property int optimumRequest: -1
+    property string optimumProjectId: ""
+    property string optimumInputs: ""
+
+    function sizingInputSignature() {
+        return JSON.stringify([monthKwhTexts, annualField.text, loadDay.text, loadNight.text,
+            tiltField.text, azField.text, strategyBox.currentValue, tariffBox.currentValue,
+            priceBase.text, priceHp.text, priceHc.text, subscription.text, costKwc.text, electricityIncrease.text,
+            covTarget.text, lossField.text, injPrice.text, battKwh.text, battDod.text,
+            roofLimitCheck.checked, roofArea.text, panelWpField.text, panelArea.text,
+            fixedPpeak.text, panelCountField.text, systemCostField.text,
+            panelCatalog.currentValue, inverterBox.currentValue, batteryBox.currentValue])
+    }
+
+    Connections {
+        target: Sizing
+        function onSizingReady(requestId, result) {
+            if (requestId !== root.sizingRequest) return
+            root.sizingRequest = -1
+            try {
+                if (root.sizingProjectChanged || Projects.currentId !== root.sizingProjectId
+                    || root.sizingInputSignature() !== root.sizingInputs) {
+                    AppController.toast("Calcul non appliqué : les données ont changé pendant son exécution", 4500)
+                    statusLabel.text = "Données modifiées — relancez le calcul"
+                } else if (!result.ok) {
+                    statusLabel.text = "Calcul échoué : " + (result.error || "erreur inconnue")
+                    AppController.toast(statusLabel.text, 4500)
+                } else if (root.sizingFinish) {
+                    root.sizingApplying = true
+                    root.sizingFinish(result)
+                }
+            } finally {
+                root.sizingFinish = null
+                root.sizingApplying = false
+                if (root.sizingBasisRequest <= 0)
+                    root.calculatingSizing = false
+            }
+        }
+    }
+
+    Connections {
+        target: AppController
+        function onSizingBasisReady(requestId, fingerprint, basis, error) {
+            if (requestId !== root.sizingBasisRequest) return
+            root.sizingBasisRequest = -1
+            try {
+                if (error || root.sizingProjectChanged || Projects.currentId !== root.sizingProjectId
+                    || root.sizingInputSignature() !== root.sizingInputs
+                    || AppController.historyTransitionBusy || Projects.saveBlocked) {
+                    statusLabel.text = error || "Données modifiées — relancez le calcul"
+                    AppController.toast(statusLabel.text, 4500)
+                } else if (root.sizingCommit) {
+                    root.sizingApplying = true
+                    root.sizingCommit(fingerprint, basis)
+                }
+            } finally {
+                root.sizingCommit = null
+                root.sizingApplying = false
+                root.calculatingSizing = false
+            }
+        }
+    }
+
+    function enedisInputSignature() {
+        return JSON.stringify([Projects.currentProject.monthlyKwh, Projects.currentProject.formState,
+                               root.monthKwhTexts, annualField.text, loadDay.text, loadNight.text])
+    }
+
+    Connections {
+        target: Enedis
+        function onFileParsed(requestId, r) {
+            if (requestId !== root.enedisRequest) return
+            root.enedisRequest = -1
+            if (Projects.currentId !== root.enedisProjectId) {
+                root.importingEnedis = false
+                return
+            }
+            const currentInputs = root.enedisInputSignature()
+            if (currentInputs !== root.enedisInputs) {
+                AppController.toast("Import Enedis non appliqué : les données ont changé pendant la lecture", 4500)
+                root.importingEnedis = false
+                return
+            }
+            if (!r.ok) {
+                statusLabel.text = r.error || "Import échoué"
+                root.importingEnedis = false
+                return
+            }
+            if (r.timedRows > 0 && !r.completeYear) {
+                statusLabel.text = "Import non appliqué : la série horodatée ne couvre pas une année civile complète et régulière"
+                root.importingEnedis = false
+                return
+            }
+            if (!r.timedRows && r.observedMonths !== 12) {
+                statusLabel.text = "Import non appliqué : fournissez les 12 mois, y compris les mois à zéro"
+                root.importingEnedis = false
+                return
+            }
+            root.setMonthKwhTexts(r.monthlyKwh)
+            annualField.text = String(r.annualKwh || root.sumMonths(root.monthlyFromUi()))
+            if (r.loadDayKwh !== undefined) loadDay.text = String(r.loadDayKwh)
+            if (r.loadNightKwh !== undefined) loadNight.text = String(r.loadNightKwh)
+            Projects.updateCurrent({
+                monthlyKwh: root.monthlyFromUi(), enedisImport: r,
+                formState: Object.assign({}, Projects.currentProject.formState || {}, {
+                    annualKwh: Number(annualField.text), loadDayKwh: r.loadDayKwh,
+                    loadNightKwh: r.loadNightKwh
+                }),
+                bill: Object.assign({}, Projects.currentProject.bill || {}, {
+                    monthlyKwh: root.monthlyFromUi()
+                })
+            })
+            statusLabel.text = "Enedis OK — " + annualField.text + " kWh/an"
+                               + (r.halfHourly ? " (profil 30 min)" : "")
+            root.importingEnedis = false
+        }
+    }
     property bool showAllInverters: false
+    property bool inverterChoicesInitialized: false
+    property bool inverterChoicesBusy: true
+    property string inverterChoicesError: ""
+    property int inverterChoicesRequest: -1
+    property var inverterChoices: [{label: "— Aucun —", value: ""}]
+    readonly property string inverterChoicesInputs: {
+        const f = Projects.currentProject.formState || {}
+        return JSON.stringify([Projects.currentId, panelCatalog.currentValue || f.panelId || "",
+                               f.batteryId || "", Number(f.panelCount) || 1,
+                               root.isHybrid ? (Number(f.battKwh) || 0) : 0, root.showAllInverters])
+    }
+    onInverterChoicesInputsChanged: scheduleInverterChoices()
+
+    function scheduleInverterChoices() {
+        if (!inverterChoicesInitialized) return
+        inverterChoicesRequest = -1
+        inverterChoicesError = ""
+        inverterChoicesBusy = true
+        inverterChoicesTimer.restart()
+    }
+
+    function restoreInverterSelection() {
+        const f = Projects.currentProject.formState || {}
+        inverterBox.currentIndex = comboIndexFor(inverterBox, f.inverterId || "", 0)
+    }
+
+    Timer {
+        id: inverterChoicesTimer
+        interval: 60
+        onTriggered: {
+            const inputs = JSON.parse(root.inverterChoicesInputs)
+            root.inverterChoicesRequest = Catalog.sizingInverterChoicesAsync(inputs[1], inputs[2], inputs[3], inputs[4], inputs[5])
+        }
+    }
+
+    Connections {
+        target: Catalog
+        function onInvertersChanged() { root.scheduleInverterChoices() }
+        function onPanelsChanged() { root.scheduleInverterChoices() }
+        function onBatteriesChanged() { root.scheduleInverterChoices() }
+        function onInverterChoicesReady(requestId, choices, error) {
+            if (requestId !== root.inverterChoicesRequest) return
+            root.inverterChoicesRequest = -1
+            root.inverterChoicesError = error
+            if (!error) {
+                root.inverterChoices = choices
+                root.restoreInverterSelection()
+                root.updateCompatibility()
+            }
+            root.inverterChoicesBusy = false
+        }
+    }
     property var compatibility: ({})
     readonly property var monthShort: [
         "Jan", "Fév", "Mar", "Avr", "Mai", "Juin",
@@ -36,7 +221,7 @@ OseTabPage {
     function setMonthKwhTexts(arr) {
         const next = []
         for (let i = 0; i < 12; ++i)
-            next.push(String(Math.round(Number(arr && arr[i]) || 0)))
+            next.push(String(Number(arr && arr[i]) || 0))
         monthKwhTexts = next
     }
 
@@ -51,7 +236,9 @@ OseTabPage {
         let s = 0
         for (let i = 0; i < 12; ++i)
             s += Math.max(0, Number(arr[i]) || 0)
-        return Math.round(s)
+        // Écarter les erreurs binaires (ex. 3999.9999999999995),
+        // sans imposer deux décimales aux consommations saisies ou importées.
+        return Number(s.toPrecision(15))
     }
 
     function syncAnnualFromMonths() {
@@ -62,7 +249,7 @@ OseTabPage {
     function persistAnnualOnly() {
         if (syncing)
             return
-        const a = Math.round(Math.max(0, Number(annualField.text) || 0))
+        const a = Math.max(0, Number(annualField.text) || 0)
         annualField.text = String(a)
         const f = Projects.currentProject.formState || {}
         syncing = true
@@ -75,7 +262,7 @@ OseTabPage {
     function distributeAnnualToMonths() {
         if (syncing)
             return
-        const a = Math.round(Math.max(0, Number(annualField.text) || 0))
+        const a = Math.max(0, Number(annualField.text) || 0)
         annualField.text = String(a)
         setMonthKwhTexts(monthlyFromAnnual(a))
         persistMonthlyAndForm()
@@ -116,6 +303,24 @@ OseTabPage {
         syncing = false
     }
 
+    function injectionPriceValue() {
+        const raw = injPrice.text.trim().replace(",", ".")
+        const value = Number(raw)
+        if (raw !== "" && isFinite(value) && value >= 0)
+            return value
+        const form = Projects.currentProject.formState || {}
+        return form.injectionPrice !== undefined ? form.injectionPrice : 0.04
+    }
+
+    function electricityIncreaseValue() {
+        const raw = electricityIncrease.text.trim().replace(",", ".")
+        const value = Number(raw)
+        if (raw !== "" && isFinite(value) && value >= 0 && value <= 25)
+            return value
+        const form = Projects.currentProject.formState || {}
+        return form.electricityIncreasePct !== undefined ? form.electricityIncreasePct : 3
+    }
+
     function loadFromProject() {
         syncing = true
         const b = Projects.currentProject.bill || {}
@@ -126,6 +331,7 @@ OseTabPage {
         tariffBox.currentIndex = comboIndexFor(tariffBox, b.tariff || f.tariff || "base", 0)
         priceBase.text = String(b.priceBase !== undefined ? b.priceBase
                                 : (f.priceBase !== undefined ? f.priceBase : "0.2516"))
+        electricityIncrease.text = String(f.electricityIncreasePct !== undefined ? f.electricityIncreasePct : 3).replace(".", ",")
         subscription.text = String(b.subscriptionPerYear !== undefined ? b.subscriptionPerYear
                                    : (f.subscription !== undefined ? f.subscription : "147"))
         priceHp.text = String(hpHc.hp !== undefined ? hpHc.hp
@@ -134,7 +340,7 @@ OseTabPage {
                               : (f.priceHc !== undefined ? f.priceHc : "0.186"))
 
         let monthly = Projects.currentProject.monthlyKwh || b.monthlyKwh || []
-        if (!monthly.length || monthly.length < 12) {
+        if (!monthly.length) {
             const annual = Number(f.annualKwh !== undefined ? f.annualKwh : 4500)
             monthly = monthlyFromAnnual(annual)
         }
@@ -142,10 +348,10 @@ OseTabPage {
         // Garder l’annuel saisi (formState) même s’il n’a pas encore été réparti
         const monthSum = sumMonths(monthly)
         const storedAnnual = Number(f.annualKwh)
-        if (storedAnnual > 0)
-            annualField.text = String(Math.round(storedAnnual))
+        if (f.annualKwh !== undefined)
+            annualField.text = String(storedAnnual)
         else
-            annualField.text = String(monthSum > 0 ? monthSum : 4500)
+            annualField.text = String(monthSum)
 
         loadDay.text = f.loadDayKwh !== undefined ? String(f.loadDayKwh)
                       : (e.loadDayKwh !== undefined ? String(e.loadDayKwh) : "")
@@ -282,6 +488,7 @@ OseTabPage {
         const patch = Object.assign({
             tariff: tariffBox.currentValue,
             priceBase: Number(priceBase.text),
+            electricityIncreasePct: root.electricityIncreaseValue(),
             subscription: Number(subscription.text),
             priceHp: Number(priceHp.text),
             priceHc: Number(priceHc.text),
@@ -290,7 +497,7 @@ OseTabPage {
             azimuth: Number(azField.text),
             losses: Number(lossField.text),
             costPerKwc: Number(costKwc.text),
-            injectionPrice: Number(injPrice.text),
+            injectionPrice: root.injectionPriceValue(),
             strategy: strategyBox.currentValue,
             coverageTarget: Number(covTarget.text),
             limitMode: "panels",
@@ -324,11 +531,21 @@ OseTabPage {
         })
     }
 
-    Component.onCompleted: loadFromProject()
+    Component.onCompleted: {
+        loadFromProject()
+        inverterChoicesInitialized = true
+        scheduleInverterChoices()
+    }
 
     Connections {
         target: Projects
         function onCurrentChanged() {
+            if (root.calculatingSizing && !root.sizingApplying)
+                root.sizingProjectChanged = true
+            if (root.optimizingTilt && !root.optimumApplying
+                    && (Projects.currentId !== root.optimumProjectId
+                        || JSON.stringify(root.optimumSnapshot()) !== root.optimumInputs))
+                root.optimumStale = true
             if (!root.syncing)
                 root.loadFromProject()
         }
@@ -341,7 +558,7 @@ OseTabPage {
     }
 
     function derivedSystemCost() {
-        // Priorité au devis / coût total saisi (ne pas écraser avec €/kWc × Ppeak)
+        // Priorité au coût total saisi (ne pas écraser avec €/kWc × Ppeak)
         const typed = Math.round(Number(systemCostField.text) || 0)
         if (typed > 0)
             return typed
@@ -386,34 +603,47 @@ OseTabPage {
 
     function ensureWeather() {
         const weather = Projects.currentProject.weatherData || []
-        if (!weather.length) {
+        const form = Projects.currentProject.formState || {}
+        const hourly = Projects.currentProject.hourlyWeatherData || {}
+        if (!weather.length && ((form.energyMode || "study") !== "study" || !Object.keys(hourly).length)) {
             AppController.toast("Chargez une météo dans Lieu (Open-Meteo ou PVGIS)", 3500)
-            return []
+            return null
         }
         return weather
     }
 
     function monthlyFromAnnual(a) {
-        const v = Math.round(a / 12)
-        let out = []
-        for (let i = 0; i < 12; ++i) out.push(v)
+        // Répartir en centièmes de kWh au minimum, en conservant jusqu'à
+        // 6 décimales si l'annuel saisi est plus précis. Le reste est réparti
+        // sur les premiers mois pour que leur somme reste égale à l'annuel.
+        const annual = Number(Math.max(0, Number(a) || 0).toPrecision(15))
+        const fraction = String(annual).split(".")[1] || ""
+        const digits = Math.min(6, Math.max(2, fraction.length))
+        const scale = Math.pow(10, digits)
+        const units = Math.round(annual * scale)
+        const base = Math.floor(units / 12)
+        const remainder = units % 12
+        const out = []
+        for (let i = 0; i < 12; ++i)
+            out.push((base + (i < remainder ? 1 : 0)) / scale)
         return out
     }
 
     function runSizing(phase) {
+        if (calculatingSizing || optimizingTilt) return
         // phase: "estimate" = sweep selon conso ; "confirm" = nb panneaux choisi
         const mode = phase || "confirm"
         const weather = ensureWeather()
-        if (!weather.length) return
-        let monthly = monthlyFromUi()
-        let annual = sumMonths(monthly)
-        if (annual <= 0) {
-            annual = Number(annualField.text) || 4500
-            monthly = monthlyFromAnnual(annual)
-            setMonthKwhTexts(monthly)
-        }
+        if (!weather) return
+        const monthly = monthlyFromUi()
+        const annual = sumMonths(monthly)
         annualField.text = String(annual)
         const loc = Projects.currentProject.location || {}
+        if (!Number.isFinite(loc.lat) || Math.abs(loc.lat) > 90
+                || !Number.isFinite(loc.lon) || Math.abs(loc.lon) > 180) {
+            AppController.toast("Renseignez les coordonnées du site dans Lieu avant le calcul.", 4500)
+            return
+        }
         const form = Projects.currentProject.formState || {}
         const site = Projects.currentProject.siteSurvey || {}
         const enedis = Projects.currentProject.enedisImport || {}
@@ -422,11 +652,11 @@ OseTabPage {
         const day = Number(loadDay.text)
         const night = Number(loadNight.text)
         if (day > 0 || night > 0)
-            dayShare = day / Math.max(0.1, day + night)
+            dayShare = day / (day + night)
         else if (enedis.loadDayKwh !== undefined && enedis.loadNightKwh !== undefined) {
             const d = Number(enedis.loadDayKwh)
             const n = Number(enedis.loadNightKwh)
-            dayShare = d / Math.max(0.1, d + n)
+            dayShare = d + n > 0 ? d / (d + n) : 0.55
         }
 
         const limitMode = (mode === "estimate")
@@ -436,7 +666,7 @@ OseTabPage {
             syncPeakFromPanels()
 
         const sizingOpts = {
-            lat: loc.lat || 43.6,
+            lat: loc.lat, lon: loc.lon,
             weatherData: weather,
             monthlyKwh: monthly,
             annualKwh: annual,
@@ -444,13 +674,14 @@ OseTabPage {
             azimuth: Number(azField.text),
             strategy: strategyBox.currentValue,
             priceBase: effectivePrice(),
+            electricityIncreasePct: root.electricityIncreaseValue(),
             costPerKwc: Number(costKwc.text),
             coverageTarget: Number(covTarget.text),
             losses: Number(lossField.text),
             lossTree: (form.lossTree && Object.keys(form.lossTree).length)
                       ? form.lossTree
-                      : YearPv.defaultLossTree(Number(lossField.text) || 14),
-            injectionPrice: Number(injPrice.text),
+                      : YearPv.defaultLossTree(Number(lossField.text)),
+            injectionPrice: root.injectionPriceValue(),
             installType: Projects.currentProject.installType || "grid",
             battKwh: isHybrid ? Number(battKwh.text) : 0,
             dod: isHybrid ? Number(battDod.text) : 80,
@@ -462,8 +693,10 @@ OseTabPage {
             halfHourlyKeep: site.halfHourlyKeep || [],
             energyMode: form.energyMode || "study",
             hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
-            useElectricalShade: form.energyMode === "study",
-            thermal: form.thermal || undefined,
+            thermal: form.thermal || { model: (form.energyMode || "study") === "study" ? "uValue" : "noct",
+                                       U: Number(form.mountU) || 29, wind: form.wind !== undefined ? Number(form.wind) : 1 },
+            useInverterModel: !!form.useInverterModel,
+            etaEuro: form.etaEuro !== undefined ? Number(form.etaEuro) : 0.97,
             limitMode: limitMode,
             roofAreaM2: Number(roofArea.text) || 40,
             panelWp: Number(panelWpField.text) || 400,
@@ -471,12 +704,24 @@ OseTabPage {
             fixedPpeak: Number(fixedPpeak.text) || derivedPpeak(),
             panelCount: Math.max(1, Math.round(Number(panelCountField.text) || 1))
         }
-        // Confirm : utiliser le devis / coût total (ne pas le recalculer via €/kWc)
+        if (Number(form.pacNom) > 0)
+            sizingOpts.pacNom = Number(form.pacNom)
+        // Confirm : utiliser le coût total saisi (ne pas le recalculer via €/kWc)
         if (mode === "confirm")
             sizingOpts.systemCost = derivedSystemCost()
 
-        lastResult = Sizing.run(sizingOpts)
-        const best = lastResult.best || {}
+        const balanceOpts = mode === "confirm" ? { requested: true } : {}
+        const layoutRequest = mode === "confirm" ? {
+            panelCount: sizingOpts.panelCount,
+            layout: Projects.currentProject.layout || {},
+            dims: { panelWp: Number(panelWpField.text) || 400,
+                    tilt: Number(tiltField.text), azimuth: Number(azField.text),
+                    panelW: Number(form.panelW) || undefined,
+                    panelH: Number(form.panelH) || undefined }
+        } : {}
+        sizingFinish = function(envelope) {
+        const sizingResult = envelope.sizing || {}
+        const best = sizingResult.best || {}
         const nPanels = mode === "confirm"
                         ? Math.max(1, Math.round(Number(panelCountField.text) || 1))
                         : panelCountForPeak(best.Ppeak)
@@ -502,7 +747,7 @@ OseTabPage {
             panelCountField.text = String(nPanels)
             statusLabel.text = "Suggestion : " + nPanels + " panneaux ≈ " + (best.Ppeak || "?")
                               + " kWc — choisissez le modèle, ajustez N, puis validez."
-            lastResult = Object.assign({}, lastResult, { annualBill: annualBill, phase: "estimate" })
+            lastResult = Object.assign({}, sizingResult, { annualBill: annualBill, phase: "estimate" })
             persistForm({
                 suggestedPpeak: best.Ppeak,
                 suggestedPanelCount: nPanels
@@ -514,32 +759,8 @@ OseTabPage {
         }
 
         // confirm : figer N panneaux choisis
-        const bal = YearPv.buildBalancesReport({
-            lat: loc.lat || 43.6,
-            tilt: Number(tiltField.text),
-            azimuth: Number(azField.text),
-            Ppeak: best.Ppeak || derivedPpeak(),
-            weatherData: weather,
-            losses: Number(lossField.text),
-            lossTree: (form.lossTree && Object.keys(form.lossTree).length)
-                      ? form.lossTree
-                      : YearPv.defaultLossTree(Number(lossField.text) || 14),
-            halfHourlyKeep: site.halfHourlyKeep || [],
-            monthlyLoss: site.monthlyLoss || [],
-            annualLossPct: site.annualLossPct || 0,
-            useElectricalShade: form.energyMode === "study",
-            useInverterModel: !!form.useInverterModel,
-            pacNom: Number(form.pacNom) || (best.Ppeak || 3) * 0.9,
-            etaEuro: Number(form.etaEuro) || 0.97,
-            energyMode: form.energyMode || "study",
-            hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
-            thermal: form.thermal || {
-                model: form.energyMode === "study" ? "uValue" : "noct",
-                U: Number(form.mountU) || 29,
-                wind: Number(form.wind) || 1
-            }
-        })
-        lastResult = Object.assign({}, lastResult, { annualBill: annualBill, phase: "confirm" })
+        const bal = envelope.balances || {}
+        const confirmed = Object.assign({}, sizingResult, { annualBill: annualBill, phase: "confirm" })
         const nextForm = Object.assign({}, form, {
             tilt: Number(tiltField.text),
             azimuth: Number(azField.text),
@@ -557,44 +778,55 @@ OseTabPage {
             panelWp: Number(panelWpField.text) || 400,
             panelCount: nPanels,
             fixedPpeak: best.Ppeak,
-            loadDayKwh: day || enedis.loadDayKwh,
-            loadNightKwh: night || enedis.loadNightKwh
+            losses: sizingOpts.losses,
+            lossTree: sizingOpts.lossTree,
+            thermal: sizingOpts.thermal,
+            dayShare: sizingOpts.dayShare,
+            battDod: sizingOpts.dod,
+            injectionPrice: sizingOpts.injectionPrice,
+            electricityIncreasePct: sizingOpts.electricityIncreasePct,
+            coverageTarget: sizingOpts.coverageTarget,
+            loadDayKwh: loadDay.text.length ? day : enedis.loadDayKwh,
+            loadNightKwh: loadNight.text.length ? night : enedis.loadNightKwh
         })
-        let layoutPatch = Projects.currentProject.layout || {}
-        if (nPanels > 0) {
-            layoutPatch = LayoutRoofs.migrate(layoutPatch)
-            let r = 2, c = Math.ceil(nPanels / 2)
-            for (let tryC = nPanels; tryC >= 1; --tryC) {
-                if (nPanels % tryC === 0) {
-                    c = tryC
-                    r = nPanels / tryC
-                    break
-                }
+        const layoutPatch = envelope.layout
+        sizingCommit = function(fingerprint, basis) {
+            if (!Projects.updateCurrent({
+                sizingResult: confirmed,
+                monthlyKwh: monthly,
+                formState: nextForm,
+                bill: bill,
+                pvsystBalances: bal,
+                layout: layoutPatch,
+                resultsFingerprint: fingerprint,
+                resultsBasis: basis
+            })) {
+                statusLabel.text = "Impossible d’enregistrer le dimensionnement"
+                AppController.toast(statusLabel.text, 4500)
+                return
             }
-            layoutPatch = LayoutRoofs.generateGrid(layoutPatch, r, c, {
-                panelWp: Number(panelWpField.text) || 400,
-                tilt: Number(tiltField.text),
-                azimuth: Number(azField.text),
-                panelW: Number(form.panelW) || undefined,
-                panelH: Number(form.panelH) || undefined
-            })
+            if (Projects.currentId !== root.sizingProjectId || AppController.historyTransitionBusy) return
+            lastResult = confirmed
+            root.updateCompatibility()
+            statusLabel.text = "Validé : " + nPanels + " panneaux · " + (best.Ppeak || "?") + " kWc"
+            AppController.autoSave("Dimensionnement validé — "
+                                   + nPanels + " panneaux · " + (best.Ppeak || "?") + " kWc")
         }
-        Projects.updateCurrent({
-            sizingResult: lastResult,
-            monthlyKwh: monthly,
-            formState: nextForm,
-            bill: bill,
-            pvsystBalances: bal,
-            layout: layoutPatch
-        })
-        Projects.updateCurrent({
-            resultsFingerprint: Pipeline.fingerprint(Projects.currentProject),
-            resultsBasis: Pipeline.fingerprintParts(Projects.currentProject)
-        })
-        root.updateCompatibility()
-        statusLabel.text = "Validé : " + nPanels + " panneaux · " + (best.Ppeak || "?") + " kWc"
-        AppController.autoSave("Dimensionnement validé — "
-                               + nPanels + " panneaux · " + (best.Ppeak || "?") + " kWc")
+        sizingBasisRequest = AppController.prepareSizingBasis(nextForm, monthly)
+        if (sizingBasisRequest <= 0) {
+            sizingCommit = null
+            statusLabel.text = "Impossible de préparer la validation du dimensionnement"
+            AppController.toast(statusLabel.text, 4500)
+        } else {
+            statusLabel.text = "Vérification des résultats en cours…"
+        }
+        }
+        sizingProjectId = Projects.currentId
+        sizingInputs = sizingInputSignature()
+        sizingProjectChanged = false
+        calculatingSizing = true
+        statusLabel.text = "Calcul du dimensionnement en cours…"
+        sizingRequest = Sizing.runAsync(sizingOpts, balanceOpts, layoutRequest)
     }
 
     function effectivePrice() {
@@ -604,22 +836,100 @@ OseTabPage {
         return Number(priceHp.text) * 0.55 + Number(priceHc.text) * 0.45
     }
 
-    function optimTilt() {
-        const weather = ensureWeather()
-        if (!weather.length) return
-        const loc = Projects.currentProject.location || {}
-        const site = Projects.currentProject.siteSurvey || {}
-        const shade = {
-            monthlyLoss: site.monthlyLoss || [],
-            annualLossPct: Number(site.annualLossPct) || 0,
-            halfHourlyKeep: site.halfHourlyKeep || []
+    function optimumSnapshot() {
+        const project = Projects.currentProject
+        const weather = project.weatherData || []
+        const loc = project.location || {}
+        const site = project.siteSurvey || {}
+        const months = []
+        for (let i = 0; i < Math.min(weather.length, 12); ++i) {
+            const month = weather[i] || {}
+            months.push({ GHI: month.GHI, DHI: month.DHI })
         }
-        const opt = SolarMath.optimalTilt(loc.lat || 43.6, weather, true, shade)
-        tiltField.text = String(opt.tilt)
-        azField.text = String(opt.azimuth)
-        persistForm()
-        const shadeNote = opt.shadeApplied ? " (avec ombrage site)" : ""
-        AppController.toast("Tilt optimal " + opt.tilt + "° / az " + opt.azimuth + "°" + shadeNote)
+        const rawRows = site.halfHourlyKeep || []
+        const rows = []
+        for (let i = 0; i < Math.min(rawRows.length, 12); ++i) {
+            const row = rawRows[i] || []
+            rows.push(row.slice ? row.slice(0, 48) : [])
+        }
+        const losses = site.monthlyLoss || []
+        return {
+            lat: typeof loc.lat === "number" ? loc.lat : NaN,
+            weatherLength: weather.length,
+            weather: months,
+            shade: { monthlyLoss: losses.slice ? losses.slice(0, 12) : [],
+                     annualLossPct: Number(site.annualLossPct) || 0,
+                     halfHourlyKeep: rows },
+            tiltText: tiltField.text,
+            azText: azField.text
+        }
+    }
+
+    function optimTilt() {
+        if (optimizingTilt || calculatingSizing) return
+        const data = optimumSnapshot()
+        if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) {
+            AppController.toast("Renseignez la latitude dans Lieu", 3500)
+            return
+        }
+        if (data.weatherLength !== 12) {
+            AppController.toast("Chargez une météo contenant exactement 12 mois dans Lieu", 3500)
+            return
+        }
+        optimumProjectId = Projects.currentId
+        optimumInputs = JSON.stringify(data)
+        optimumStale = false
+        optimizingTilt = true
+        statusLabel.text = "Optimisation de l’orientation en cours…"
+        optimumRequest = SolarMath.optimalTiltAsync(data.lat, data.weather, true, data.shade)
+    }
+
+    Connections {
+        target: SolarMath
+        function onOptimalTiltReady(requestId, result) {
+            if (requestId !== root.optimumRequest || !root.optimizingTilt) return
+            root.optimumRequest = -1
+            try {
+                if (root.optimumStale || Projects.currentId !== root.optimumProjectId
+                        || JSON.stringify(root.optimumSnapshot()) !== root.optimumInputs) {
+                    statusLabel.text = "Données modifiées — relancez l’optimisation"
+                    AppController.toast("Optimisation non appliquée : les données ont changé", 4500)
+                    return
+                }
+                if (!result.ok || !result.optimum) {
+                    statusLabel.text = "Optimisation échouée : " + (result.error || "erreur inconnue")
+                    AppController.toast(statusLabel.text, 4500)
+                    return
+                }
+                const opt = result.optimum
+                // Ne modifier que l’orientation, sans écraser les autres saisies en cours.
+                root.optimumApplying = true
+                const wasSyncing = root.syncing
+                root.syncing = true
+                let saved = false
+                try {
+                    saved = Projects.updateCurrent({formState: Object.assign({},
+                        Projects.currentProject.formState || {}, {tilt: opt.tilt, azimuth: opt.azimuth})})
+                    if (saved) {
+                        tiltField.text = String(opt.tilt)
+                        azField.text = String(opt.azimuth)
+                    }
+                } finally {
+                    root.syncing = wasSyncing
+                    root.optimumApplying = false
+                }
+                if (!saved) {
+                    statusLabel.text = "Impossible d’appliquer l’orientation"
+                    AppController.toast(statusLabel.text, 4500)
+                    return
+                }
+                const shadeNote = opt.shadeApplied ? " (avec ombrage site)" : ""
+                statusLabel.text = "Orientation optimisée"
+                AppController.toast("Tilt optimal " + opt.tilt + "° / az " + opt.azimuth + "°" + shadeNote)
+            } finally {
+                root.optimizingTilt = false
+            }
+        }
     }
 
     OseFormResults {
@@ -682,6 +992,28 @@ OseTabPage {
                         onEditingFinished: root.persistForm()
                     }
                 }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: "Hausse annuelle du prix du kWh"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                OseInputUnit {
+                    id: electricityIncrease
+                    text: "3"
+                    unit: "%/an"
+                    Layout.preferredWidth: 105
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    onEditingFinished: {
+                        text = String(root.electricityIncreaseValue()).replace(".", ",")
+                        root.persistForm()
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+                color: Theme.textDim
+                text: "Hypothèse de 0 à 25 %/an, appliquée uniquement au prix de l’électricité achetée. Le tarif de vente du surplus reste fixe."
             }
             Label {
                 Layout.fillWidth: true
@@ -798,35 +1130,17 @@ OseTabPage {
                 }
             }
             OseBtn {
-                text: "Importer Enedis…"
+                text: root.importingEnedis ? "Lecture Enedis…" : "Importer Enedis…"
                 kind: "outline"
+                enabled: !root.importingEnedis
                 onClicked: {
                     const path = AppController.openFileDialog(
                         "Enedis (*.csv *.txt *.zip *.CSV *.ZIP);;Tous (*.*)")
                     if (!path) return
-                    const r = Enedis.parseFile(path)
-                    if (!r.ok) {
-                        statusLabel.text = r.error || "Import échoué"
-                        return
-                    }
-                    root.setMonthKwhTexts(r.monthlyKwh || root.monthlyFromAnnual(r.annualKwh || 0))
-                    annualField.text = String(r.annualKwh || root.sumMonths(root.monthlyFromUi()))
-                    if (r.loadDayKwh !== undefined) loadDay.text = String(r.loadDayKwh)
-                    if (r.loadNightKwh !== undefined) loadNight.text = String(r.loadNightKwh)
-                    Projects.updateCurrent({
-                        monthlyKwh: root.monthlyFromUi(),
-                        enedisImport: r,
-                        formState: Object.assign({}, Projects.currentProject.formState || {}, {
-                            annualKwh: Number(annualField.text),
-                            loadDayKwh: r.loadDayKwh,
-                            loadNightKwh: r.loadNightKwh
-                        }),
-                        bill: Object.assign({}, Projects.currentProject.bill || {}, {
-                            monthlyKwh: root.monthlyFromUi()
-                        })
-                    })
-                    statusLabel.text = "Enedis OK — " + annualField.text + " kWh/an"
-                              + (r.halfHourly ? " (profil 30 min)" : "")
+                    root.enedisProjectId = Projects.currentId
+                    root.enedisInputs = root.enedisInputSignature()
+                    root.importingEnedis = true
+                    root.enedisRequest = Enedis.parseFileAsync(path)
                 }
             }
         }
@@ -842,15 +1156,34 @@ OseTabPage {
                 RowLayout {
                     Layout.fillWidth: true
                     Label { text: "Inclinaison"; Layout.preferredWidth: 100 }
-                    OseInputUnit { id: tiltField; text: "30"; unit: "°"; Layout.fillWidth: true; onEditingFinished: root.persistForm() }
+                    OseInputUnit {
+                        id: tiltField
+                        text: "30"
+                        unit: "°"
+                        Layout.fillWidth: true
+                        onTextChanged: { if (root.optimizingTilt && !root.optimumApplying) root.optimumStale = true }
+                        onEditingFinished: root.persistForm()
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     Label { text: "Azimut"; Layout.preferredWidth: 100 }
-                    OseInputUnit { id: azField; text: "0"; unit: "°"; Layout.fillWidth: true; onEditingFinished: root.persistForm() }
+                    OseInputUnit {
+                        id: azField
+                        text: "0"
+                        unit: "°"
+                        Layout.fillWidth: true
+                        onTextChanged: { if (root.optimizingTilt && !root.optimumApplying) root.optimumStale = true }
+                        onEditingFinished: root.persistForm()
+                    }
                 }
             }
-            OseBtn { text: Ui.isPhone ? "Optimiser tilt / azimut" : "Optimiser tilt / azimut (météo)"; kind: "outline"; onClicked: root.optimTilt() }
+            OseBtn {
+                text: root.optimizingTilt ? "Optimisation en cours…" : (Ui.isPhone ? "Optimiser tilt / azimut" : "Optimiser tilt / azimut (météo)")
+                kind: "outline"
+                enabled: !root.optimizingTilt && !root.calculatingSizing
+                onClicked: root.optimTilt()
+            }
             GridLayout {
                 columns: Ui.isPhone ? 1 : 2
                 Layout.fillWidth: true
@@ -910,7 +1243,7 @@ OseTabPage {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 11
                 color: Theme.textDim
-                text: "L’estimation (étape 1) balaye avec le €/kWc. La validation (étape 2) utilise le coût total (devis)."
+                text: "L’estimation (étape 1) balaye avec le €/kWc. La validation (étape 2) utilise le coût total saisi."
             }
             Label {
                 Layout.fillWidth: true
@@ -919,15 +1252,16 @@ OseTabPage {
                 color: Theme.textDim
                 text: {
                     const t = (Projects.currentProject.formState || {}).lossTree
-                              || YearPv.defaultLossTree(Number(lossField.text) || 14)
-                    const f = YearPv.effectiveLossFactor({ lossTree: t })
-                    return "Arbre pertes : soiling " + (t.soiling || 0)
-                           + " · LID " + (t.lid || 0)
-                           + " · mismatch " + (t.mismatch || 0)
-                           + " · IAM " + (t.iam || 0)
-                           + " · ohm DC/AC " + (t.ohmicDc || 0) + "/" + (t.ohmicAc || 0)
-                           + " · dispo " + (t.availability || 0)
-                           + " · autre " + (t.other || 0)
+                              || YearPv.defaultLossTree(Number(lossField.text))
+                    const f = YearPv.effectiveLossFactor({ lossTree: t, losses: Number(lossField.text) })
+                    const fmt = v => Math.round((Number(v) || 0) * 100) / 100
+                    return "Arbre pertes : soiling " + fmt(t.soiling)
+                           + " · LID " + fmt(t.lid)
+                           + " · mismatch " + fmt(t.mismatch)
+                           + " · IAM " + fmt(t.iam)
+                           + " · ohm DC/AC " + fmt(t.ohmicDc) + "/" + fmt(t.ohmicAc)
+                           + " · dispo " + fmt(t.availability)
+                           + " · autre " + fmt(t.other)
                            + " → facteur " + f.toFixed(3)
                            + " (" + (((Projects.currentProject.formState || {}).energyMode) || "study") + ")"
                 }
@@ -954,16 +1288,16 @@ OseTabPage {
                         OseInputUnit {
                             text: {
                                 const t = (Projects.currentProject.formState || {}).lossTree
-                                          || YearPv.defaultLossTree(14)
-                                return String(t[modelData.key] !== undefined ? t[modelData.key] : 0)
+                                          || YearPv.defaultLossTree(Number(lossField.text))
+                                return String(Math.round((Number(t[modelData.key]) || 0) * 100) / 100)
                             }
                             unit: "%"
                             Layout.fillWidth: true
                             onEditingFinished: {
                                 const form = Projects.currentProject.formState || {}
-                                const t = Object.assign({}, form.lossTree || YearPv.defaultLossTree(14))
+                                const t = Object.assign({}, form.lossTree || YearPv.defaultLossTree(Number(lossField.text)))
                                 t[modelData.key] = Number(text)
-                                const f = YearPv.effectiveLossFactor({ lossTree: t })
+                                const f = YearPv.effectiveLossFactor({ lossTree: t, losses: 0 })
                                 lossField.text = String(Math.round((1 - f) * 1000) / 10)
                                 Projects.updateCurrent({
                                     formState: Object.assign({}, form, {
@@ -992,7 +1326,7 @@ OseTabPage {
                                 thermal: {
                                     model: (form.energyMode === "study") ? "uValue" : "noct",
                                     U: Number(mountUField.text),
-                                    wind: Number(form.wind) || 1
+                                    wind: form.wind !== undefined ? Number(form.wind) : 1
                                 }
                             })
                         })
@@ -1015,7 +1349,7 @@ OseTabPage {
         OseStep {
             step: 3
             title: "1 — Estimer le besoin (selon la conso)"
-            hint: "L’algo balaye les puissances pour ROI / autoconso / couverture. Ça propose un nombre de panneaux — ce n’est pas encore le choix final."
+            hint: "L’algo balaye les puissances pour ROI / autoconso / couverture. En mode rapide, le bilan suppose un PV diurne, une simultanéité parfaite le jour et au plus un cycle batterie par jour ; le mode étude est plus précis. Le nombre de panneaux proposé n’est pas encore le choix final."
             ComboBox {
                 id: strategyBox
                 Layout.fillWidth: true
@@ -1049,7 +1383,8 @@ OseTabPage {
             // champs techniques conservés (non visibles) pour compat persist
             OseInputUnit { id: fixedPpeak; visible: false; text: "3" }
             OseBtn {
-                text: "Estimer le besoin"
+                text: root.calculatingSizing ? "Calcul en cours…" : "Estimer le besoin"
+                enabled: !root.calculatingSizing && !root.optimizingTilt
                 kind: "primary"
                 onClicked: root.runSizing("estimate")
             }
@@ -1095,6 +1430,10 @@ OseTabPage {
                     }
                     textRole: "label"
                     valueRole: "value"
+                    onModelChanged: {
+                        const id = (Projects.currentProject.formState || {}).panelId || ""
+                        currentIndex = root.comboIndexFor(panelCatalog, id, 0)
+                    }
                     onActivated: {
                         const it = model[currentIndex]
                         if (!it || !it.value) return
@@ -1131,46 +1470,13 @@ OseTabPage {
                 ComboBox {
                     id: inverterBox
                     Layout.fillWidth: true
-                    model: {
-                        const f = Projects.currentProject.formState || {}
-                        const panel = Catalog.getPanel(panelCatalog.currentValue || f.panelId) || {}
-                        const battery = Catalog.getBattery(f.batteryId) || {}
-                        const hasCtx = !!(panel.id || battery.id)
-                        const n = Math.max(1, Math.round(Number(f.panelCount) || 1))
-                        const kwh = root.isHybrid ? (Number(f.battKwh) || 0) : 0
-                        let m = [{ label: "— Aucun —", value: "" }]
-                        const ps = Catalog.inverters || []
-                        for (let i = 0; i < Math.min(ps.length, 400); ++i) {
-                            let badge = ""
-                            if (hasCtx) {
-                                const c = Inverter.checkCompatibility(panel, ps[i], battery, n, kwh)
-                                if (c.status === "danger" && !root.showAllInverters)
-                                    continue
-                                badge = c.status === "danger" ? "⛔ "
-                                      : (c.status === "warning" ? "⚠️ " : "✅ ")
-                            }
-                            const typ = ps[i].type === "hybrid" ? "hybride"
-                                      : (ps[i].type === "micro" ? "micro" : "string")
-                            m.push({
-                                label: badge + (ps[i].brand || ps[i].fabricant || "") + " "
-                                       + (ps[i].model || "") + " · "
-                                       + (ps[i].pac || ps[i].pnom || "?") + " kW · " + typ,
-                                value: ps[i].id
-                            })
-                        }
-                        return m
-                    }
+                    model: root.inverterChoices
+                    enabled: !root.inverterChoicesBusy && !root.inverterChoicesError
+                    displayText: root.inverterChoicesBusy ? "Vérification des onduleurs…"
+                        : root.inverterChoicesError ? "Liste des onduleurs indisponible" : currentText
                     textRole: "label"
                     valueRole: "value"
                     onActivated: root.applySelectedInverter()
-                    onModelChanged: {
-                        const f = Projects.currentProject.formState || {}
-                        let idx = 0
-                        for (let i = 0; i < model.length; ++i) {
-                            if (model[i].value === f.inverterId) { idx = i; break }
-                        }
-                        currentIndex = idx
-                    }
                 }
                 OseBtn {
                     text: root.showAllInverters ? "Tous" : "✅ Compatibles"
@@ -1236,12 +1542,14 @@ OseTabPage {
                     const p = Math.round(n * wp / 10) / 100
                     const cost = Math.max(0, Math.round(Number(systemCostField.text) || 0))
                     const cpk = p > 0 && cost > 0 ? Math.round(cost / p) : (Number(costKwc.text) || 1200)
-                    return "Installation : " + n + " × " + wp + " Wc = " + p + " kWc · devis "
+                    return "Installation : " + n + " × " + wp + " Wc = " + p + " kWc · coût "
                            + cost + " € (" + cpk + " €/kWc)"
                 }
             }
             OseBtn {
-                text: "Valider avec ces panneaux"
+                text: root.calculatingSizing ? "Calcul en cours…" : "Valider avec ces panneaux"
+                enabled: !root.calculatingSizing && !root.optimizingTilt
+                         && !root.inverterChoicesBusy && !root.inverterChoicesError
                 kind: "primary"
                 onClicked: root.runSizing("confirm")
             }

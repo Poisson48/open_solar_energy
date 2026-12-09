@@ -14,109 +14,160 @@ OseTabPage {
     property var stringing: ({})
     property var compatibility: ({})
     property bool showAllInverters: false
+    property string projectPanelId: ""
+    property string loadedProjectId: ""
+    property bool formInitialized: false
+    property bool calculating: false
+    property int calculationRequest: -1
+    property var inverterChoices: [{ label: "Générique 5 kVA", value: "" }]
+    property string requestedInverterId: ""
+    property int inverterChoicesRequest: -1
+    property bool inverterChoicesBusy: false
+    property bool inverterChoicesError: false
+    property bool recommendationBusy: false
+    property int recommendationRequest: -1
+    enabled: !calculating
 
-    readonly property var panels: Catalog.panels
-    readonly property var inverters: Catalog.inverters
+    function cancelRecommendation() {
+        if (!recommendationBusy) return
+        recommendationRequest = -1
+        recommendationBusy = false
+        Catalog.cancelInverterRecommendation()
+    }
+
+    function scheduleInverterChoices() {
+        if (!formInitialized) return
+        cancelRecommendation()
+        inverterChoicesRequest = -1
+        inverterChoicesError = false
+        inverterChoicesBusy = true
+        inverterChoicesTimer.restart()
+    }
+    onShowAllInvertersChanged: scheduleInverterChoices()
+    Timer {
+        id: inverterChoicesTimer
+        interval: 60
+        onTriggered: {
+            const f = Projects.currentProject.formState || {}
+            root.inverterChoicesRequest = Catalog.inverterChoicesAsync(
+                panelBox.currentValue || f.panelId || "", f.batteryId || "",
+                Number(f.panelCount) || 0, Number(f.Ppeak) || 3, Number(f.battKwh) || 0,
+                root.showAllInverters, root.requestedInverterId)
+        }
+    }
+    Connections {
+        target: Catalog
+        function onInvertersChanged() { root.scheduleInverterChoices() }
+        function onPanelsChanged() { root.scheduleInverterChoices() }
+        function onBatteriesChanged() { root.scheduleInverterChoices() }
+        function onInverterRecommendationReady(requestId, inverter, error) {
+            if (requestId !== root.recommendationRequest) return
+            root.recommendationRequest = -1
+            root.recommendationBusy = false
+            if (error) {
+                AppController.toast("Recommandation onduleur : " + error, 5000)
+                return
+            }
+            if (!inverter || !inverter.id) {
+                AppController.toast("Catalogue onduleurs vide — Matériel", 3500)
+                return
+            }
+            for (let i = 0; i < invBox.model.length; ++i) {
+                if (invBox.model[i].value === inverter.id) {
+                    invBox.currentIndex = i
+                    root.requestedInverterId = inverter.id
+                    break
+                }
+            }
+            root.runStringing()
+            AppController.toast("Onduleur " + (inverter.model || inverter.id))
+        }
+        function onInverterChoicesReady(requestId, choices, error) {
+            if (requestId !== root.inverterChoicesRequest) return
+            root.inverterChoicesRequest = -1
+            if (error) {
+                root.inverterChoicesBusy = false
+                root.inverterChoicesError = true
+                AppController.toast("Vérification des onduleurs : " + error, 5000)
+                return
+            }
+            root.inverterChoices = choices
+            invBox.currentIndex = 0
+            root.selectCombo(invBox, root.requestedInverterId)
+            root.requestedInverterId = invBox.currentValue || ""
+            root.runStringing()
+            root.inverterChoicesBusy = false
+        }
+    }
+
+    Connections {
+        target: AppController
+        function onGridCalculationFinished(requestId, ok, error, computed) {
+            if (requestId !== root.calculationRequest)
+                return
+            root.calculationRequest = -1
+            if (!ok) {
+                AppController.toast("Calcul réseau : " + (error || "erreur inconnue"), 5000)
+                root.syncFormFromProject()
+                root.calculating = false
+                return
+            }
+            root.result = computed
+            root.runStringing()
+            root.calculating = false
+        }
+    }
+
+    function syncProjectPanel() {
+        const id = (Projects.currentProject.formState || {}).panelId || ""
+        projectPanelId = id
+        panelBox.currentIndex = 0
+        selectCombo(panelBox, id)
+    }
+
+    Connections {
+        target: Projects
+        function onCurrentChanged() {
+            root.scheduleInverterChoices()
+            if (root.formInitialized && Projects.currentId !== root.loadedProjectId) {
+                root.syncFormFromProject()
+                return
+            }
+            const id = (Projects.currentProject.formState || {}).panelId || ""
+            if (id !== root.projectPanelId) {
+                root.syncProjectPanel()
+                root.runStringing()
+            }
+        }
+    }
 
     function calc() {
-        let weather = Projects.currentProject.weatherData || []
-        if (!weather.length) {
-            AppController.toast("Chargez une météo dans Lieu (Open-Meteo ou PVGIS)", 3500)
+        if (calculating || inverterChoicesBusy || inverterChoicesError)
+            return
+        const request = AppController.calculateGridAsync({
+            Ppeak: Number(pField.text), losses: Number(lossField.text),
+            tilt: Number(tiltField.text), azimuth: Number(azField.text),
+            systemCost: Number(costField.text), kwhPrice: Number(priceField.text),
+            panelId: panelBox.currentValue || "",
+            inverterId: invBox.currentValue || "",
+            batteryId: batteryBox.currentValue || ""
+        })
+        if (request < 0) {
+            AppController.toast("Calcul réseau indisponible pour le moment", 3500)
             return
         }
-        const loc = Projects.currentProject.location || {}
-        const form = Projects.currentProject.formState || {}
-        const site = Projects.currentProject.siteSurvey || {}
-        const energyMode = form.energyMode || "study"
-        result = SolarMath.gridSystemAnnual({
-            lat: loc.lat || 43.6,
-            weatherData: weather,
-            Ppeak: Number(pField.text),
-            losses: Number(lossField.text),
-            lossTree: form.lossTree && Object.keys(form.lossTree).length
-                      ? form.lossTree
-                      : YearPv.defaultLossTree(Number(lossField.text) || 14),
-            tilt: Number(tiltField.text),
-            azimuth: Number(azField.text),
-            systemCost: Number(costField.text),
-            kwhPrice: Number(priceField.text),
-            monthlyLoss: site.monthlyLoss || [],
-            annualLossPct: site.annualLossPct || 0,
-            halfHourlyKeep: site.halfHourlyKeep || [],
-            energyMode: energyMode,
-            hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
-            useElectricalShade: energyMode === "study"
-        })
-        const sizingBest = (Projects.currentProject.sizingResult || {}).best || {}
-        const ppeak = Number(pField.text)
-        const injPrice = Number(form.injectionPrice !== undefined ? form.injectionPrice : 0.04)
-        const price = Number(priceField.text)
-        let annualGain = 0
-        let npv = 0
-        let payback = null
-        let incentive = Finance.calcFrenchIncentive(ppeak)
-        // Même finance que le dimensionnement si Ppeak aligné
-        if (sizingBest.Ppeak !== undefined
-                && Math.abs(Number(sizingBest.Ppeak) - ppeak) < 0.06
-                && Number(sizingBest.savings) > 0) {
-            annualGain = Number(sizingBest.savings)
-            npv = sizingBest.npv
-            payback = sizingBest.payback
-            if (sizingBest.incentive !== undefined)
-                incentive = sizingBest.incentive
-        } else {
-            // Fallback : ~55 % autoconso + surplus au tarif injection
-            annualGain = (result.E_annual || 0) * 0.55 * price
-                       + (result.E_annual || 0) * 0.45 * injPrice
-            npv = Finance.calcNPV(Number(costField.text), annualGain,
-                                  { lifetime: 25, discountRate: 0.03, panelDegradation: 0.005 })
-            payback = Finance.calcPayback(Number(costField.text), annualGain,
-                                          { lifetime: 25, discountRate: 0.03 })
-        }
-        result = Object.assign({}, result, {
-            npv: npv,
-            payback: payback,
-            incentive: incentive,
-            savings: Math.round(annualGain)
-        })
-        const panel = Catalog.getPanel(panelBox.currentValue) || {}
-        const inv = Catalog.getInverter(invBox.currentValue) || {}
-        Projects.updateCurrent({
-            gridResult: result,
-            formState: Object.assign({}, form, {
-                Ppeak: Number(pField.text),
-                tilt: Number(tiltField.text),
-                azimuth: Number(azField.text),
-                systemCost: Number(costField.text),
-                panelId: panelBox.currentValue,
-                inverterId: invBox.currentValue,
-                panelWp: panel.wp || panel.pmax || 400,
-                panelModel: (panel.fabricant || panel.brand || "") + " " + (panel.model || "Module"),
-                inverterModel: (inv.fabricant || inv.brand || "") + " " + (inv.model || "Onduleur"),
-                batteryId: batteryBox.currentValue || form.batteryId || "",
-                batteryModel: batteryBox.currentValue
-                              ? ((Catalog.getBattery(batteryBox.currentValue) || {}).name || "")
-                              : (form.batteryModel || "")
-            })
-        })
-        Projects.updateCurrent({
-            resultsFingerprint: Pipeline.fingerprint(Projects.currentProject),
-            resultsBasis: Pipeline.fingerprintParts(Projects.currentProject)
-        })
-        runStringing()
-        AppController.autoSave("Calcul réseau — "
-                               + (Number(pField.text) || "?") + " kWc · "
-                               + Math.round(result.E_annual || 0) + " kWh/an")
+        calculationRequest = request
+        calculating = true
     }
 
     function runStringing() {
         const form = Projects.currentProject.formState || {}
         const actualPanel = Catalog.getPanel(panelBox.currentValue || form.panelId) || {}
-        const actualInv = Catalog.getInverter(invBox.currentValue || form.inverterId) || {}
-        const panel = actualPanel.voc ? actualPanel : {
+        const actualInv = Catalog.getInverter(requestedInverterId) || {}
+        const panel = Object.keys(actualPanel).length ? actualPanel : {
             voc: 49.5, vmp: 41, isc: 10.5, imp: 9.8, pmax: 400
         }
-        const inv = actualInv.maxInputV ? actualInv : {
+        const inv = Object.keys(actualInv).length ? actualInv : {
             maxInputV: 600, mpptMinV: 120, mpptMaxV: 550, maxInputI: 18, pac: 5, mpptCount: 2
         }
         const battery = Catalog.getBattery(batteryBox.currentValue || form.batteryId) || {}
@@ -173,15 +224,35 @@ OseTabPage {
         }
     }
 
-    Component.onCompleted: {
-        const form = Projects.currentProject.formState || {}
-        if (form.Ppeak) pField.text = String(form.Ppeak)
-        if (form.systemCost) costField.text = String(form.systemCost)
-        selectCombo(panelBox, form.panelId)
-        selectCombo(invBox, form.inverterId)
+    function syncFormFromProject() {
+        const project = Projects.currentProject || {}
+        const form = project.formState || {}
+        loadedProjectId = Projects.currentId
+        pField.text = String(form.Ppeak || 3)
+        tiltField.text = String(form.tilt !== undefined ? form.tilt : 30)
+        azField.text = String(form.azimuth !== undefined ? form.azimuth : 0)
+        costField.text = String(form.systemCost !== undefined ? form.systemCost : 3600)
+        lossField.text = String(form.losses !== undefined ? form.losses : 14)
+        priceField.text = String(form.gridKwhPrice !== undefined ? form.gridKwhPrice
+                                 : form.priceBase !== undefined ? form.priceBase : 0.25)
+        root.result = ({})
+        root.stringing = ({})
+        root.compatibility = ({})
+        syncProjectPanel()
+        requestedInverterId = form.inverterId || ""
+        invBox.currentIndex = 0
+        batteryBox.currentIndex = 0
+        selectCombo(invBox, requestedInverterId)
         selectCombo(batteryBox, form.batteryId)
         if (form.panelId || form.inverterId || form.batteryId)
             root.runStringing()
+    }
+
+    Component.onDestruction: cancelRecommendation()
+    Component.onCompleted: {
+        syncFormFromProject()
+        formInitialized = true
+        scheduleInverterChoices()
     }
 
     OseFormResults {
@@ -199,7 +270,7 @@ OseTabPage {
                     model: {
                         let m = [{ label: "Générique 400 Wc", value: "" }]
                         const ps = Catalog.panels || []
-                        for (let i = 0; i < Math.min(ps.length, 400); ++i) {
+                        for (let i = 0; i < ps.length; ++i) {
                             m.push({
                                 label: (ps[i].fabricant || ps[i].brand || "") + " "
                                        + (ps[i].model || "") + " · " + (ps[i].wp || "") + " Wc",
@@ -210,7 +281,11 @@ OseTabPage {
                     }
                     textRole: "label"
                     valueRole: "value"
-                    onActivated: root.runStringing()
+                    onModelChanged: root.syncProjectPanel()
+                    onActivated: {
+                        root.scheduleInverterChoices()
+                        root.runStringing()
+                    }
                 }
                 OseBtn { text: "Lib."; kind: "outline"; onClicked: AppController.openMateriel() }
             }
@@ -220,45 +295,14 @@ OseTabPage {
                 ComboBox {
                     id: invBox
                     Layout.fillWidth: true
-                    model: {
-                        const f = Projects.currentProject.formState || {}
-                        const panel = Catalog.getPanel(panelBox.currentValue || f.panelId) || {}
-                        const battery = Catalog.getBattery(f.batteryId) || {}
-                        const hasCtx = !!(panel.id || battery.id)
-                        const n = Number(f.panelCount) > 0
-                                  ? Number(f.panelCount)
-                                  : Math.max(1, Math.round((Number(f.Ppeak) || 3) * 1000
-                                                           / (Number(panel.pmax || panel.wp) || 400)))
-                        const kwh = Number(f.battKwh) || Number(battery.energy_kwh) || 0
-                        let m = [{ label: "Générique 5 kVA", value: "" }]
-                        const ps = Catalog.inverters || []
-                        for (let i = 0; i < Math.min(ps.length, 400); ++i) {
-                            let badge = ""
-                            if (hasCtx) {
-                                const c = Inverter.checkCompatibility(panel, ps[i], battery, n, kwh)
-                                if (c.status === "danger" && !root.showAllInverters)
-                                    continue
-                                badge = c.status === "danger" ? "⛔ "
-                                      : (c.status === "warning" ? "⚠️ " : "✅ ")
-                            }
-                            m.push({
-                                label: badge + (ps[i].brand || "") + " " + (ps[i].model || "")
-                                       + " · " + (ps[i].pac || ps[i].pnom || "") + " kW",
-                                value: ps[i].id
-                            })
-                        }
-                        return m
-                    }
+                    model: root.inverterChoices
+                    enabled: !root.inverterChoicesBusy && !root.inverterChoicesError
                     textRole: "label"
                     valueRole: "value"
-                    onActivated: root.runStringing()
-                    onModelChanged: {
-                        const f = Projects.currentProject.formState || {}
-                        let idx = 0
-                        for (let i = 0; i < model.length; ++i) {
-                            if (model[i].value === f.inverterId) { idx = i; break }
-                        }
-                        currentIndex = idx
+                    onActivated: {
+                        root.cancelRecommendation()
+                        root.requestedInverterId = currentValue || ""
+                        root.runStringing()
                     }
                 }
                 OseBtn {
@@ -272,6 +316,12 @@ OseTabPage {
                     ToolTip.text: root.showAllInverters ? "Afficher aussi les onduleurs incompatibles"
                                                         : "Afficher uniquement les onduleurs compatibles"
                     onClicked: root.showAllInverters = !root.showAllInverters
+                }
+                OseBtn {
+                    visible: root.inverterChoicesError
+                    text: "Réessayer"
+                    kind: "outline"
+                    onClicked: root.scheduleInverterChoices()
                 }
                 OseBtn { text: "Lib."; kind: "outline"; onClicked: AppController.openMateriel() }
             }
@@ -316,7 +366,7 @@ OseTabPage {
                 Layout.fillWidth: true
                 columnSpacing: 12; rowSpacing: 8
                 Label { text: "Puissance" }
-                OseInputUnit { id: pField; text: String((Projects.currentProject.formState || {}).Ppeak || 3); unit: "kWc"; Layout.fillWidth: true }
+                OseInputUnit { id: pField; text: String((Projects.currentProject.formState || {}).Ppeak || 3); unit: "kWc"; Layout.fillWidth: true; onTextChanged: root.cancelRecommendation() }
                 Label { text: "Inclinaison" }
                 OseInputUnit { id: tiltField; text: String((Projects.currentProject.formState || {}).tilt || 30); unit: "°"; Layout.fillWidth: true }
                 Label { text: "Azimut" }
@@ -330,7 +380,12 @@ OseTabPage {
             }
         }
 
-        OseBtn { text: "Calculer"; onClicked: root.calc() }
+        OseBtn {
+            text: root.calculating ? "Calcul en cours…"
+                  : root.inverterChoicesBusy ? "Vérification des onduleurs…" : "Calculer"
+            enabled: !root.inverterChoicesBusy && !root.inverterChoicesError
+            onClicked: root.calc()
+        }
         RowLayout {
             OseBtn {
                 text: "Export CSV production"
@@ -364,31 +419,12 @@ OseTabPage {
                 }
             }
             OseBtn {
-                text: "Reco onduleur auto"
+                text: root.recommendationBusy ? "Recherche en cours…" : "Reco onduleur auto"
                 kind: "outline"
+                enabled: !root.inverterChoicesBusy && !root.inverterChoicesError && !root.recommendationBusy
                 onClicked: {
-                    const ppeak = Number(pField.text) || 3
-                    const invs = Catalog.inverters || []
-                    let best = null
-                    let bestDiff = 1e9
-                    for (let i = 0; i < invs.length; ++i) {
-                        const pac = Number(invs[i].pac || invs[i].pacKw || 0)
-                        if (pac <= 0) continue
-                        const diff = Math.abs(pac - ppeak)
-                        if (diff < bestDiff) { bestDiff = diff; best = invs[i] }
-                    }
-                    if (best) {
-                        for (let i = 0; i < invBox.model.length; ++i) {
-                            if (invBox.model[i].value === best.id) {
-                                invBox.currentIndex = i
-                                break
-                            }
-                        }
-                        root.runStringing()
-                        AppController.toast("Onduleur " + (best.model || best.id))
-                    } else {
-                        AppController.toast("Catalogue onduleurs vide — Matériel", 3500)
-                    }
+                    root.recommendationBusy = true
+                    root.recommendationRequest = Catalog.recommendInverterAsync(Number(pField.text) || 3)
                 }
             }
         }
@@ -399,7 +435,13 @@ OseTabPage {
                 visible: !!result.E_annual
                 spacing: 8
                 KpiCard { title: "Production"; value: result.E_annual + " kWh" }
-                KpiCard { title: "PR"; value: String(result.PR) }
+                KpiCard { title: "Performance ratio"; value: result.PR !== undefined ? (result.PR * 100).toFixed(1) + " %" : "—" }
+            }
+            Label {
+                visible: result.energyMode === "fast"
+                text: "Estimation mensuelle : écrêtage de l’onduleur non simulé."
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
             }
             RowLayout {
                 visible: !!result.E_annual
@@ -412,6 +454,12 @@ OseTabPage {
                 spacing: 8
                 KpiCard { title: "Payback"; value: (result.payback || "—") + " ans" }
                 KpiCard { title: "VAN"; value: Math.round(result.npv || 0) + " €" }
+            }
+            Label {
+                visible: result.financeBasis === "assumed_self_use"
+                text: "VAN et retour estimés avec 55 % autoconsommés et 45 % injectés, sans simulation de la consommation."
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
             }
             Label {
                 visible: result.incentive !== undefined

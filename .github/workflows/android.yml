@@ -90,6 +90,16 @@ jobs:
           KEYALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           STOREPASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: SDK_ROOT="$ANDROID_SDK_ROOT" bash scripts/build-android.sh
+      - name: Vérifier le certificat historique de l’APK
+        if: inputs.require_release_key
+        run: |
+          set -euo pipefail
+          certs=$("$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VER/apksigner" verify --print-certs opensolarenergy-arm64.apk)
+          fingerprints=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' <<< "$certs")
+          [[ "$fingerprints" == f2fb047a2ae45f5c19207b96f7378e176bebd982738fb5270c4c6f3ad7d60663 ]] || {
+            echo '::error::Certificat Android inattendu : mise à jour incompatible avec les installations existantes'
+            exit 1
+          }
       - uses: actions/upload-artifact@v5
         with:
           name: opensolarenergy-arm64-apk

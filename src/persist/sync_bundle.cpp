@@ -1,23 +1,25 @@
 #include "sync_bundle.h"
 
 #include <QtEndian>
+#include <array>
 
 namespace ose {
 namespace {
 
 quint32 crc32Bytes(const QByteArray& data)
 {
-    static quint32 table[256];
-    static bool init = false;
-    if (!init) {
-        for (quint32 i = 0; i < 256; ++i) {
+    // L'initialisation d'une statique locale est sérialisée par C++ :
+    // plusieurs exports de bundle peuvent calculer leur CRC simultanément.
+    static const std::array<quint32, 256> table = [] {
+        std::array<quint32, 256> values{};
+        for (quint32 i = 0; i < values.size(); ++i) {
             quint32 c = i;
             for (int j = 0; j < 8; ++j)
                 c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-            table[i] = c;
+            values[i] = c;
         }
-        init = true;
-    }
+        return values;
+    }();
     quint32 crc = 0xFFFFFFFFu;
     for (unsigned char b : data)
         crc = table[(crc ^ b) & 0xFFu] ^ (crc >> 8);

@@ -216,6 +216,10 @@ SyncBundle SyncEngine::buildBundleInternal(const SyncSelection& sel) const
 QByteArray SyncEngine::buildBundle(const QVariantMap& selection) const
 {
     setError({});
+    if (m_history && m_history->busy()) {
+        setError(QStringLiteral("Historique en cours de sauvegarde ; réessayez après sa fin"));
+        return {};
+    }
     if (!m_projects) {
         setError(QStringLiteral("Stores non initialisés"));
         return {};
@@ -312,14 +316,18 @@ bool SyncEngine::applyBundleInternal(const SyncBundle& bundle, const SyncSelecti
             const QString gpath = QStringLiteral("git/%1.bundle").arg(id);
             if (bundle.contains(gpath)) {
                 QTemporaryDir tmp;
-                if (tmp.isValid()) {
-                    const QString bf = tmp.path() + QStringLiteral("/in.bundle");
-                    QFile f(bf);
-                    if (f.open(QIODevice::WriteOnly)) {
-                        f.write(bundle.get(gpath));
-                        f.close();
-                        m_history->importGitBundle(id, bf);
-                    }
+                const QString bf = tmp.path() + QStringLiteral("/in.bundle");
+                QFile f(bf);
+                const QByteArray historyBytes = bundle.get(gpath);
+                if (!tmp.isValid() || !f.open(QIODevice::WriteOnly)
+                    || f.write(historyBytes) != historyBytes.size() || !f.flush()) {
+                    setError(QStringLiteral("Projet %1 importé, mais préparation de son historique impossible").arg(id));
+                    return false;
+                }
+                f.close();
+                if (!m_history->importGitBundle(id, bf)) {
+                    setError(QStringLiteral("Projet %1 importé, mais son historique n’a pas pu être remplacé").arg(id));
+                    return false;
                 }
             }
         }
@@ -333,6 +341,10 @@ bool SyncEngine::applyBundleInternal(const SyncBundle& bundle, const SyncSelecti
 bool SyncEngine::applyBundle(const QByteArray& zipBytes, const QVariantMap& selection)
 {
     setError({});
+    if (m_history && m_history->busy()) {
+        setError(QStringLiteral("Historique en cours de sauvegarde ; réessayez après sa fin"));
+        return false;
+    }
     SyncBundle bundle;
     if (!bundle.fromZipBytes(zipBytes)) {
         setError(QStringLiteral("Bundle illisible"));

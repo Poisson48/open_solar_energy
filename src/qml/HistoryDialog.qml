@@ -13,6 +13,32 @@ OseDialog {
     property var commits: []
     property var branchList: []
     property bool creatingBranch: false
+    property int refreshRequest: -1
+    property string refreshProjectId: ""
+    property string historyStatus: "Chargement de l’historique…"
+
+    Connections {
+        target: History
+        function onOperationFinished(requestId, operation, projectId, result) {
+            if (requestId !== root.refreshRequest || operation !== "refresh") return
+            root.refreshRequest = -1
+            if (projectId !== Projects.currentId || projectId !== root.refreshProjectId) return
+            if (!result.ok) {
+                root.historyStatus = "Impossible de charger l’historique Git."
+                return
+            }
+            root.commits = result.commits || []
+            root.branchList = result.branches || []
+            root.historyStatus = "Sauvegarde Git automatique à chaque calcul / action importante. Les variantes sont des branches pour tester plusieurs configs."
+        }
+    }
+    Connections {
+        target: AppController
+        function onHistoryTransitionFinished(ok) {
+            root.creatingBranch = false
+            if (root.visible) root.refresh()
+        }
+    }
 
     function refresh() {
         const id = Projects.currentId
@@ -21,13 +47,11 @@ OseDialog {
             branchList = []
             return
         }
-        commits = History.list(id)
-        branchList = History.branches(id)
-        if (!commits.length) {
-            AppController.autoSave("État initial")
-            commits = History.list(id)
-            branchList = History.branches(id)
-        }
+        refreshProjectId = id
+        historyStatus = "Chargement de l’historique…"
+        refreshRequest = AppController.refreshGitHistory()
+        if (refreshRequest < 0)
+            historyStatus = "Impossible de charger l’historique Git."
     }
 
     onAboutToShow: {
@@ -44,9 +68,7 @@ OseDialog {
             wrapMode: Text.WordWrap
             font.pixelSize: Theme.fontSizeCaption
             color: Theme.textDim
-            text: History.gitAvailable()
-                  ? "Sauvegarde Git automatique à chaque calcul / action importante. Les variantes sont des branches pour tester plusieurs configs."
-                  : "Git n’est pas disponible sur cette machine — historique limité."
+            text: AppController.historyTransitionBusy ? "Opération sur la variante en cours…" : root.historyStatus
         }
 
         // Variantes (branches)
@@ -84,15 +106,13 @@ OseDialog {
                             kind: modelData.current ? "primary" : "outline"
                             implicitHeight: 28
                             font.pixelSize: Theme.fontSizeCaption
-                            enabled: !modelData.current
-                            onClicked: {
-                                if (AppController.switchGitBranch(modelData.name))
-                                    root.refresh()
-                            }
+                            enabled: !modelData.current && !AppController.historyTransitionBusy && root.refreshRequest < 0
+                            onClicked: AppController.switchGitBranch(modelData.name)
                         }
                     }
                     OseBtn {
                         text: "+ Nouvelle variante"
+                        enabled: !AppController.historyTransitionBusy && root.refreshRequest < 0
                         kind: "outline"
                         implicitHeight: 28
                         font.pixelSize: Theme.fontSizeCaption
@@ -111,14 +131,12 @@ OseDialog {
                     }
                     OseBtn {
                         text: "Créer"
+                        enabled: !AppController.historyTransitionBusy
                         kind: "primary"
                         onClicked: {
                             if (!branchName.text.trim()) return
-                            if (AppController.createGitBranch(branchName.text.trim())) {
+                            if (AppController.createGitBranch(branchName.text.trim()))
                                 branchName.text = ""
-                                root.creatingBranch = false
-                                root.refresh()
-                            }
                         }
                     }
                     OseBtn {
@@ -191,12 +209,8 @@ OseDialog {
                         kind: "outline"
                         implicitHeight: 28
                         font.pixelSize: Theme.fontSizeCaption
-                        onClicked: {
-                            if (AppController.restoreGitCommit(modelData.hash || modelData.id)) {
-                                root.refresh()
-                                root.close()
-                            }
-                        }
+                        enabled: !AppController.historyTransitionBusy && root.refreshRequest < 0
+                        onClicked: AppController.restoreGitCommit(modelData.hash || modelData.id)
                     }
                 }
             }
@@ -212,6 +226,7 @@ OseDialog {
         OseBtn {
             Layout.alignment: Qt.AlignRight
             text: "Sauvegarder maintenant"
+            enabled: !AppController.historyTransitionBusy && root.refreshRequest < 0
             kind: "outline"
             onClicked: {
                 AppController.autoSave("Sauvegarde manuelle")

@@ -122,9 +122,9 @@ int main(int argc, char* argv[])
     QObject::connect(
         &app, &QGuiApplication::applicationStateChanged, &controller,
         [&controller](Qt::ApplicationState state) {
-            Q_UNUSED(state);
-            Q_UNUSED(controller);
-            // MAJ uniquement sur demande (bouton Hub), pas à chaque focus fenêtre.
+            // Best effort : déclenche l'écriture avant une éventuelle suspension mobile.
+            if (state == Qt::ApplicationInactive || state == Qt::ApplicationSuspended)
+                controller.projects()->requestFlush();
         });
 
     QQmlApplicationEngine engine;

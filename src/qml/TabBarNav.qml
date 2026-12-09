@@ -30,7 +30,7 @@ Rectangle {
         case "daily": return "Analyse"
         case "layout": return "Impl."
         case "cables": return "Câbles"
-        case "quote": return "Devis"
+        case "report": return "Rap."
         case "irradiation": return "Météo"
         case "optimizer": return "Optim."
         case "tracker": return "Suiveur"
@@ -47,7 +47,7 @@ Rectangle {
                 { id: "daily", label: "Analyse", n: 4 },
                 { id: "layout", label: "Implantation", n: 5 },
                 { id: "cables", label: "Câbles", n: 6 },
-                { id: "quote", label: "Devis", n: 7 }
+                { id: "report", label: "Rapport", n: 7 }
             ]
         return [
             { id: "location", label: "Lieu", n: 1 },
@@ -57,7 +57,7 @@ Rectangle {
             { id: "daily", label: "Analyse", n: 5 },
             { id: "layout", label: "Implantation", n: 6 },
             { id: "cables", label: "Câbles", n: 7 },
-            { id: "quote", label: "Devis", n: 8 }
+            { id: "report", label: "Rapport", n: 8 }
         ]
     }
     readonly property var advancedTabs: [

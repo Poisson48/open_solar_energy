@@ -11,6 +11,10 @@ target_compile_definitions(tst_core PRIVATE
     OSE_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core COMMAND tst_core)
 
+add_executable(tst_responsiveness ${CMAKE_CURRENT_SOURCE_DIR}/persist/tst_responsiveness.cpp)
+target_link_libraries(tst_responsiveness PRIVATE applib Qt6::Test Qt6::Core)
+add_test(NAME responsiveness COMMAND tst_responsiveness)
+
 add_executable(tst_updater ${CMAKE_CURRENT_SOURCE_DIR}/app/tst_updater.cpp)
 target_link_libraries(tst_updater PRIVATE applib Qt6::Test Qt6::Core Qt6::Network)
 target_compile_definitions(tst_updater PRIVATE

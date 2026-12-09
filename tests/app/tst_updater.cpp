@@ -1,4 +1,10 @@
 #include "app/updater.h"
+#include "app/update_signature.h"
+
+#include <QTemporaryDir>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <memory>
 
 #include <QCoreApplication>
 #include <QFile>
@@ -14,6 +20,7 @@ class TstUpdater : public QObject {
     Q_OBJECT
 private slots:
     void isNewer_basic();
+    void signatureBindsPackageVersionAndName();
     void notesFromBody_stopsAtSeparator();
     void qml_banner_on_android_and_hub_startUpdate();
     void versions_aligned_manifest_cmake_release();
@@ -29,6 +36,59 @@ void TstUpdater::isNewer_basic()
     QVERIFY(Updater::isNewer(QStringLiteral("2.1.0"), QStringLiteral("2.0.99")));
     QVERIFY(Updater::isNewer(QStringLiteral("3.0.0"), QStringLiteral("2.9.9")));
     QVERIFY(!Updater::isNewer(QStringLiteral(""), QStringLiteral("1.0.0")));
+}
+
+void TstUpdater::signatureBindsPackageVersionAndName()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("test-package"));
+    const QString version = QStringLiteral("2.0.116");
+    const QString name = QStringLiteral("OpenSolarEnergy-2.0.116-x86_64.AppImage");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("abc"), 3);
+    file.close();
+
+    const std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> keyCtx(
+        EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr), EVP_PKEY_CTX_free);
+    QVERIFY(keyCtx);
+    QCOMPARE(EVP_PKEY_keygen_init(keyCtx.get()), 1);
+    EVP_PKEY* rawKey = nullptr;
+    QCOMPARE(EVP_PKEY_keygen(keyCtx.get(), &rawKey), 1);
+    const std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(rawKey, EVP_PKEY_free);
+    QByteArray der(i2d_PUBKEY(key.get(), nullptr), '\0');
+    QVERIFY(!der.isEmpty());
+    auto* out = reinterpret_cast<unsigned char*>(der.data());
+    QCOMPARE(i2d_PUBKEY(key.get(), &out), der.size());
+
+    const QByteArray message = QByteArrayLiteral("open-solar-energy-update-v1\n2.0.116\n"
+        "OpenSolarEnergy-2.0.116-x86_64.AppImage\n"
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n");
+    const std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(
+        EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    QVERIFY(ctx);
+    QCOMPARE(EVP_DigestSignInit(ctx.get(), nullptr, nullptr, nullptr, key.get()), 1);
+    QByteArray sig(64, '\0');
+    size_t sigSize = 64;
+    QCOMPARE(EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(sig.data()), &sigSize,
+                 reinterpret_cast<const unsigned char*>(message.constData()), message.size()), 1);
+    QCOMPARE(sigSize, size_t(64));
+
+    QVERIFY(app::verifyUpdatePackage(path, version, name, sig, der));
+    QVERIFY(!app::verifyUpdatePackage(path, QStringLiteral("2.0.117"), name, sig, der));
+    QVERIFY(!app::verifyUpdatePackage(path, version, QStringLiteral("other.apk"), sig, der));
+    QVERIFY(!app::verifyUpdatePackage(path, version, name, {}, der));
+    QVERIFY(!app::verifyUpdatePackage(path, version, name, sig, der + 'x'));
+    QVERIFY(!app::verifyReleasePackage(path, version, name, sig));
+    sig[0] = char(sig.at(0) ^ 1);
+    QVERIFY(!app::verifyUpdatePackage(path, version, name, sig, der));
+    sig[0] = char(sig.at(0) ^ 1);
+
+    QVERIFY(file.open(QIODevice::Append));
+    QCOMPARE(file.write("!"), 1);
+    file.close();
+    QVERIFY(!app::verifyUpdatePackage(path, version, name, sig, der));
 }
 
 void TstUpdater::notesFromBody_stopsAtSeparator()

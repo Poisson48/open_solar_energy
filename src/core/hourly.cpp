@@ -4,6 +4,9 @@
 #include "solar_math.h"
 #include "year_pv.h"
 
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
+
 #include <algorithm>
 #include <cmath>
 
@@ -11,12 +14,28 @@ namespace ose {
 
 HourlyAnalysis::HourlyAnalysis(QObject* parent) : QObject(parent) {}
 
+int HourlyAnalysis::analyzeYearAsync(const QVariantMap& params)
+{
+    const int requestId = ++m_nextRequestId;
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId]() {
+        const QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        emit yearReady(requestId, result);
+    });
+    watcher->setFuture(QtConcurrent::run([params]() {
+        HourlyAnalysis worker;
+        return worker.analyzeYear(params);
+    }));
+    return requestId;
+}
+
 QVariantList HourlyAnalysis::simulateDailyBattery(const QVariantList& pvHours,
                                                   const QVariantList& consoHours, double battKwh,
                                                   double dod, double eta) const
 {
     const double usable = battKwh * (dod / 100.0);
-    double soc = usable * 0.5;
+    double soc = 0; // Pas de réserve solaire sans production préalable.
     QVariantList out;
     const int n = std::max(pvHours.size(), consoHours.size());
     for (int h = 0; h < n; ++h) {
@@ -30,7 +49,7 @@ QVariantList HourlyAnalysis::simulateDailyBattery(const QVariantList& pvHours,
             autoconso = conso;
             const double charge = std::min(balance * eta, usable - soc);
             soc += charge;
-            surplus = balance - charge / std::max(1e-9, eta);
+            surplus = balance - (eta > 0 ? charge / eta : 0);
             grid = 0;
         } else {
             autoconso = pv;
@@ -65,22 +84,18 @@ QVariantList HourlyAnalysis::pvHourlyProfile(double lat, int month, double GHI, 
                                              const QVariantList& halfHourKeep) const
 {
     QVariantList out;
-    const double lossF = std::max(0.5, 1.0 - losses / 100.0);
+    const double lossF = std::clamp(1.0 - losses / 100.0, 0.0, 1.0);
     for (int h = 0; h < 24; ++h) {
-        double irr = SolarMath::hourlyIrradiance(lat, month, h, GHI, DHI, tilt, azimuth);
+        const double irr = SolarMath::hourlyIrradiance(lat, month, h, GHI, DHI, tilt, azimuth);
+        double shadeKeep = 1.0;
         // Ombrage : moyenne des 2 demi-heures si fourni
-        if (month >= 1 && month <= 12 && halfHourKeep.size() >= month) {
-            const QVariantList row = halfHourKeep[month - 1].toList();
-            if (row.size() >= 48) {
-                const double k0 = row[h * 2].toDouble();
-                const double k1 = row[h * 2 + 1].toDouble();
-                irr *= (k0 + k1) / 2.0;
-            }
-        }
+        if (!halfHourKeep.isEmpty())
+            shadeKeep = (YearPv::keepAt(halfHourKeep, month - 1, h * 2)
+                         + YearPv::keepAt(halfHourKeep, month - 1, h * 2 + 1)) / 2.0;
         // Wh/m² → kWh pour Ppeak kWc : irr/1000 * Ppeak * PR
         const double Tcell = Tavg + 25 * irr / 800.0;
         const double PRtemp = 1 - 0.0045 * std::max(0.0, Tcell - 25);
-        const double e = (irr / 1000.0) * Ppeak * lossF * std::min(1.0, PRtemp);
+        const double e = (irr / 1000.0) * Ppeak * lossF * std::clamp(PRtemp, 0.0, 1.0) * shadeKeep;
         out.append(e);
     }
     return out;
@@ -88,6 +103,10 @@ QVariantList HourlyAnalysis::pvHourlyProfile(double lat, int month, double GHI, 
 
 QVariantMap HourlyAnalysis::analyzeMonth(const QVariantMap& params) const
 {
+    if (const QVariantMap error = YearPv::batteryParametersError(params); !error.isEmpty())
+        return error;
+    if (const auto error = YearPv::loadParametersError(params); !error.isEmpty())
+        return error;
     const double lat = params.value(QStringLiteral("lat"), 43.6).toDouble();
     const int month = params.value(QStringLiteral("month"), 6).toInt();
     const double GHI = params.value(QStringLiteral("GHI")).toDouble();
@@ -96,17 +115,26 @@ QVariantMap HourlyAnalysis::analyzeMonth(const QVariantMap& params) const
     const double Ppeak = params.value(QStringLiteral("Ppeak"), 3).toDouble();
     const double tilt = params.value(QStringLiteral("tilt"), 30).toDouble();
     const double azimuth = params.value(QStringLiteral("azimuth"), 0).toDouble();
-    const double losses = params.value(QStringLiteral("losses"), 14).toDouble();
+    const double losses = (1.0 - YearPv::effectiveLossFactor(params)) * 100.0;
     const double dailyKwh = params.value(QStringLiteral("dailyKwh"), 12).toDouble();
     const double dayShare = params.value(QStringLiteral("dayShare"), 0.55).toDouble();
     const double battKwh = params.value(QStringLiteral("battKwh"), 0).toDouble();
     const double dod = params.value(QStringLiteral("dod"), 80).toDouble();
     const QVariantList keep = params.value(QStringLiteral("halfHourlyKeep")).toList();
 
-    const QVariantList pv = pvHourlyProfile(lat, month, GHI, DHI, Ppeak, tilt, azimuth, losses,
-                                            Tavg, keep);
+    QVariantList pv = pvHourlyProfile(lat, month, GHI, DHI, Ppeak, tilt, azimuth, losses,
+                                       Tavg, keep);
+    if (keep.isEmpty()) {
+        const double factor = YearPv::monthlyShadeKeep(params.value(QStringLiteral("monthlyLoss")).toList(),
+                                                        month - 1,
+                                                        params.value(QStringLiteral("annualLossPct"), 0).toDouble());
+        for (QVariant& value : pv)
+            value = value.toDouble() * factor;
+    }
     const QVariantList load = syntheticLoadProfile(dailyKwh, dayShare, lat, month);
-    const QVariantList sim = battKwh > 0 ? simulateDailyBattery(pv, load, battKwh, dod)
+    const QVariantList sim = battKwh > 0 ? simulateDailyBattery(
+                                              pv, load, battKwh, dod,
+                                              params.value(QStringLiteral("etaBatt"), 0.97).toDouble())
                                          : [&]() {
                                                QVariantList r;
                                                for (int h = 0; h < 24; ++h) {
@@ -147,10 +175,15 @@ QVariantMap HourlyAnalysis::analyzeMonth(const QVariantMap& params) const
 
 QVariantMap HourlyAnalysis::analyzeYear(const QVariantMap& params) const
 {
+    if (const QVariantMap error = YearPv::batteryParametersError(params); !error.isEmpty())
+        return error;
+    if (const auto error = YearPv::loadParametersError(params); !error.isEmpty())
+        return error;
     const QString mode = params.value(QStringLiteral("energyMode")).toString();
     const QVariantMap hourly = params.value(QStringLiteral("hourlyWeatherData")).toMap();
-    if (mode == QLatin1String("study")
-        && hourly.value(QStringLiteral("ghi")).toList().size() >= 24 * 30) {
+    if (mode == QLatin1String("study") && !hourly.isEmpty()) {
+        if (!YearPv::hasCompleteHourlyYear(hourly))
+            return YearPv::incompleteHourlyYearError();
         QVariantMap study = YearPv::analyzeStudyYear(params);
         // Alias pour UI Analyse (noms legacy)
         if (study.value(QStringLiteral("ok")).toBool()) {
@@ -164,8 +197,14 @@ QVariantMap HourlyAnalysis::analyzeYear(const QVariantMap& params) const
     }
 
     const QVariantList weather = params.value(QStringLiteral("weatherData")).toList();
+    if (!SolarMath::hasCompleteMonthlyWeather(weather))
+        return SolarMath::incompleteMonthlyWeatherError();
     QVariantList months;
     double pvY = 0, loadY = 0, acY = 0, surplusY = 0, gridY = 0;
+    const double usable = std::max(0.0, params.value(QStringLiteral("battKwh"), 0).toDouble()
+                                             * params.value(QStringLiteral("dod"), 80).toDouble() / 100.0);
+    double soc = 0; // Pas de réserve solaire sans production préalable.
+    const double eta = params.value(QStringLiteral("etaBatt"), 0.97).toDouble();
     for (int m = 1; m <= 12; ++m) {
         QVariantMap p = params;
         p.insert(QStringLiteral("month"), m);
@@ -173,18 +212,36 @@ QVariantMap HourlyAnalysis::analyzeYear(const QVariantMap& params) const
             const QVariantMap w = weather[m - 1].toMap();
             p.insert(QStringLiteral("GHI"), w.value(QStringLiteral("GHI")));
             p.insert(QStringLiteral("DHI"), w.value(QStringLiteral("DHI")));
-            p.insert(QStringLiteral("T_avg"), w.value(QStringLiteral("T_avg"), 15));
+            p.insert(QStringLiteral("T_avg"), w.value(QStringLiteral("T_avg"), w.value(QStringLiteral("temp"), 15)));
         }
         QVariantMap r = analyzeMonth(p);
         r.insert(QStringLiteral("month"), m);
         // Approx jours/mois
         static const int dim[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
         const int days = dim[m - 1];
-        pvY += r.value(QStringLiteral("pvTotal")).toDouble() * days;
-        loadY += r.value(QStringLiteral("loadTotal")).toDouble() * days;
-        acY += r.value(QStringLiteral("autoconso")).toDouble() * days;
-        surplusY += r.value(QStringLiteral("surplus")).toDouble() * days;
-        gridY += r.value(QStringLiteral("grid")).toDouble() * days;
+        // Conserver l'état de charge entre journées et entre mois : il ne doit
+        // pas être réinitialisé à 50 % pour chaque journée représentative.
+        for (int day = 0; day < days; ++day) {
+            for (const QVariant& hour : r.value(QStringLiteral("hours")).toList()) {
+                const QVariantMap slot = hour.toMap();
+                const double pv = slot.value(QStringLiteral("pv")).toDouble();
+                const double load = slot.value(QStringLiteral("conso")).toDouble();
+                const double direct = std::min(pv, load);
+                pvY += pv;
+                loadY += load;
+                acY += direct;
+                if (pv >= load) {
+                    const double charge = std::min((pv - load) * eta, usable - soc);
+                    soc += charge;
+                    surplusY += pv - load - (eta > 0 ? charge / eta : 0);
+                } else {
+                    const double discharge = std::min(load - pv, soc);
+                    soc -= discharge;
+                    acY += discharge;
+                    gridY += load - pv - discharge;
+                }
+            }
+        }
         months.append(r);
     }
     return {{QStringLiteral("months"), months},

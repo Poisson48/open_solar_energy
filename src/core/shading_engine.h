@@ -33,6 +33,12 @@ public:
      *   layout, obstacles[],
      *   shadeEngine: "precise" (défaut) | "fast"
      * }
+     * Les pertes mensuelles sont pondérées par sin(élévation solaire) sur cinq
+     * jours échantillons : approximation de l’irradiance horizontale, pas une
+     * intégration météorologique sur le plan des modules. La perte annuelle est
+     * pondérée par les irradiations mensuelles GHI fournies. Contrairement à
+     * l'échantillon visuel, les tables annuelles ne comptent pas l'incidence
+     * arrière comme une perte d'ombrage : le transposé PV l'intègre déjà.
      * Synchrone (bloque le thread appelant).
      */
     Q_INVOKABLE QVariantMap computeFull(const QVariantMap& options) const;
@@ -45,7 +51,9 @@ public:
     /** Lance computeFull en arrière-plan ; signaux computeProgress / computeFinished. */
     Q_INVOKABLE bool startComputeFull(const QVariantMap& options);
 
-    /** Sample keep instantané (plan 2.5D legacy). */
+    /** Sample keep instantané (plan 2.5D legacy). Les panneaux issus de
+     * buildPanelsForShading incluent sceneX et roofAzimuth pour retrouver le
+     * repère local des obstacles ; l'azimut du soleil reste géographique. */
     Q_INVOKABLE QVariantMap sampleAt(const QVariantList& panels, const QVariantList& obstacles,
                                      const QVariantList& horizonPoints, double sunAzNorth,
                                      double sunElev, double beamShare = 0.55) const;

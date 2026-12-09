@@ -1,0 +1,127 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp,graphicx,array,longtable,xcolor,geometry,fancyhdr,hyperref,needspace}
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+\geometry{left=23mm,right=23mm,top=25mm,bottom=24mm,headheight=21pt,headsep=8mm,footskip=11mm}
+\definecolor{osegreen}{HTML}{17673F}
+\definecolor{osedark}{HTML}{16392D}
+\definecolor{osegray}{HTML}{53665C}
+\definecolor{oselight}{HTML}{E4EDE7}
+\hypersetup{colorlinks=true,urlcolor=osegreen,linkcolor=osegreen}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.3}
+\setlength{\LTleft}{0pt}
+\setlength{\LTright}{0pt}
+\setlength{\LTpre}{5pt}
+\setlength{\LTpost}{8pt}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\bfseries\color{osegreen} OPEN SOLAR ENERGY}
+\fancyhead[R]{\small\color{osegray} Étude photovoltaïque}
+\fancyfoot[L]{\small\color{osegray} Rapport d'étude}
+\fancyfoot[R]{\small\color{osegray} Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{oselight}\leaders\hrule height \headrulewidth\hfill}}
+\newcommand{\reportsection}[2]{\Needspace{8\baselineskip}\pdfbookmark[0]{#2}{#1}\section*{\color{osegreen}\Large #2}\vspace{-2mm}{\color{oselight}\hrule height 0.8pt}\nobreak\vspace{3mm}}
+\newcommand{\kv}[2]{\textcolor{osegray}{#1} & #2\\}
+
+\begin{document}
+\begin{titlepage}
+\thispagestyle{empty}
+\includegraphics[width=6cm,height=3cm,keepaspectratio]{logo.png}
+
+\vspace{18mm}
+{\color{osegreen}\large\bfseries BROUILLON TECHNIQUE — NE PAS TRANSMETTRE}\par
+\vspace{8mm}
+{\color{osedark}\Huge\bfseries Rapport d'étude\par photovoltaïque\par}
+\vspace{6mm}
+{\color{osegray}\Large @@PROJECT@@\par}
+\vspace{9mm}
+{\color{osegreen}\hrule height 1.2pt}
+\vspace{9mm}
+{\small\bfseries\color{osegreen} INFORMATIONS DU PROJET}\par\vspace{2mm}
+\begin{tabular}{@{}p{0.3\textwidth}p{0.65\textwidth}@{}}
+\kv{Client}{@@CLIENT@@}
+\kv{Adresse client}{@@ADDRESS@@}
+\kv{Site}{@@SITE@@}
+\kv{Date d'édition}{@@DATE@@}
+\end{tabular}
+
+\vspace{7mm}
+{\setlength{\fboxsep}{9pt}\noindent\colorbox{oselight}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\small\color{osedark}\textbf{@@COVERSTATUS@@}\par\hyperlink{statut.0}{Consulter le statut détaillé des résultats}}}}
+\vfill
+{\color{oselight}\hrule height 0.8pt}
+\vspace{4mm}
+{\small\color{osegray} Étude indicative fondée sur les données disponibles ; elle ne constitue ni une garantie de production ni un devis.\par}
+\end{titlepage}
+
+\reportsection{statut}{Statut des résultats}
+@@FRESHNESS@@
+
+\reportsection{site}{Site et configuration}
+\begin{longtable}{@{}p{0.43\textwidth}p{0.52\textwidth}@{}}
+@@CONFIG@@
+\end{longtable}
+
+@@MATERIEL@@
+
+\reportsection{production}{Production et indicateurs}
+Les résultats ci-dessous sont ceux enregistrés dans le projet ; aucune donnée manquante n'est reconstituée. E\_Grid désigne ici l'énergie photovoltaïque AC disponible en sortie du modèle, avant répartition entre consommation locale, batterie et réseau : elle ne représente pas nécessairement le surplus injecté. Les résultats du dimensionnement et des balances peuvent provenir de calculs différents ; leur cohérence doit être vérifiée. Le contrôle des totaux et du mode ne garantit pas la provenance ni la fraîcheur propre des balances.
+\begin{longtable}{@{}p{0.43\textwidth}p{0.52\textwidth}@{}}
+@@INDICATORS@@
+\end{longtable}
+\Needspace{7\baselineskip}
+\subsection*{\color{osedark} Bilan énergétique du dimensionnement}
+Ces valeurs sont issues du dimensionnement enregistré, distinct des balances. Les taux expriment respectivement la part de la production autoconsommée et la part de la consommation couverte ; ils ne sont pas interchangeables. Avec stockage, la somme de l'énergie autoconsommée et du surplus peut différer de la production en raison des pertes de batterie et de la variation du stock entre le début et la fin de la simulation. Le surplus est simulé, pas mesuré.
+@@ENERGYFLOW@@
+\Needspace{6\baselineskip}
+\subsection*{\color{osedark} Production mensuelle}
+Le PR mensuel est le rapport entre l'énergie AC disponible et l'irradiation dans le plan des modules multipliée par la puissance crête ; il est présenté en pourcentage. Le total annuel provient des balances enregistrées et peut différer légèrement de la somme des mois arrondis.
+@@MONTHLY@@
+@@PRODCHART@@
+\Needspace{6\baselineskip}
+\subsection*{\color{osedark} Ressource météorologique mensuelle}
+Irradiation mensuelle en kWh/m² et température ambiante en °C, selon les balances enregistrées.
+@@WEATHERMONTHLY@@
+
+\reportsection{ressource}{Ressource et chaîne énergétique}
+Les irradiations sont des sommes annuelles issues des balances enregistrées. Les étapes ci-dessous décrivent les sorties du modèle, pas des mesures. Les variations sont relatives à l'étape précédente et ne s'additionnent pas.
+\begin{longtable}{@{}p{0.43\textwidth}p{0.52\textwidth}@{}}
+@@RESOURCE@@
+\end{longtable}
+@@LOSSES@@
+
+\reportsection{parametres}{Paramètres et origine des données}
+Les valeurs ci-dessous sont celles actuellement enregistrées dans le projet ; elles ne constituent pas nécessairement les hypothèses utilisées pour les résultats affichés. La période PVGIS est celle du contrôle PVGIS enregistré et ne décrit pas nécessairement la source météorologique du projet. Les hypothèses financières effectivement enregistrées figurent dans le bilan financier.
+\begin{longtable}{@{}p{0.43\textwidth}p{0.52\textwidth}@{}}
+@@ASSUMPTIONS@@
+\end{longtable}
+Les paramètres absents, non disponibles ou non calculés sont indiqués « non renseigné ». Les résultats proviennent des calculs enregistrés par l'application ; leurs hypothèses internes non enregistrées ne peuvent pas être vérifiées ici. Vérifier la cohérence des données et la validité des résultats avant toute décision.
+
+\reportsection{finances}{Bilan financier}
+@@FINANCE@@
+
+\reportsection{limites}{Limites et démarches}
+Les productions et économies affichées sont indicatives, sensibles à la météo, aux ombrages, aux usages, aux tarifs et au matériel. Cette étude ne remplace ni une visite technique, ni les vérifications réglementaires, électriques et structurelles, ni un devis.
+
+\href{https://entreprendre.service-public.gouv.fr/vosdroits/R2028}{Ressource administrative officielle (Service Public)}. Vérifier les démarches, aides et conditions de raccordement auprès des organismes compétents.
+
+\medskip
+\reportsection{cgv}{Annexe — Conditions générales de vente CB4TECH}
+Les CGV sont destinées exclusivement à une clientèle professionnelle, conformément à leur texte. Leur applicabilité au client et au projet doit être vérifiée ; leur présence en annexe ne suffit pas à l'établir.
+% Les articles sont titrés séparément ; le texte peut se poursuivre sur plusieurs pages.
+{\small\setlength{\parskip}{5pt}\setlength{\emergencystretch}{3em}
+@@CGV@@
+\par}
+\end{document}

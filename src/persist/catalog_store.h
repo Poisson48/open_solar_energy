@@ -4,6 +4,9 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include <atomic>
+#include <memory>
+#include <optional>
 
 namespace ose {
 
@@ -41,6 +44,15 @@ public:
     Q_INVOKABLE QVariantList searchPanels(const QString& query) const;
     Q_INVOKABLE QVariantList searchInverters(const QString& query) const;
     Q_INVOKABLE QVariantList searchBatteries(const QString& query) const;
+    /** Trie et vérifie les onduleurs sur des instantanés JSON, hors thread UI. */
+    Q_INVOKABLE int inverterChoicesAsync(const QString& panelId, const QString& batteryId,
+                                         double panelCount, double ppeak, double batteryKwh,
+                                         bool showAll, const QString& selectedId);
+    Q_INVOKABLE int sizingInverterChoicesAsync(const QString& panelId, const QString& batteryId,
+                                                double panelCount, double batteryKwh, bool showAll);
+    /** Recherche la puissance la plus proche sur un instantané du catalogue. */
+    Q_INVOKABLE int recommendInverterAsync(double ppeak);
+    Q_INVOKABLE void cancelInverterRecommendation();
     Q_INVOKABLE void seedDefaults();
     Q_INVOKABLE bool isCatalogId(const QString& id) const;
 
@@ -54,6 +66,8 @@ signals:
     void panelsChanged();
     void invertersChanged();
     void batteriesChanged();
+    void inverterChoicesReady(int requestId, const QVariantList& choices, const QString& error);
+    void inverterRecommendationReady(int requestId, const QVariantMap& inverter, const QString& error);
 
 private:
     QString panelsPath() const;
@@ -71,6 +85,18 @@ private:
     QVariantList mergePanels() const;
     QVariantList mergeInverters() const;
 
+    int startInverterChoices(const QString& panelId, const QString& batteryId,
+                             double panelCount, double ppeak, double batteryKwh,
+                             bool showAll, const QString& selectedId, bool sizing);
+
+    int m_inverterRecommendationRequest = 0;
+    std::shared_ptr<std::atomic<quint64>> m_inverterRecommendationEpoch = std::make_shared<std::atomic<quint64>>(0);
+    int m_inverterChoicesRequest = 0;
+    std::shared_ptr<std::atomic<quint64>> m_inverterChoicesEpoch = std::make_shared<std::atomic<quint64>>(0);
+    std::shared_ptr<std::atomic<quint64>> m_sizingInverterChoicesEpoch = std::make_shared<std::atomic<quint64>>(0);
+    mutable std::optional<QVariantList> m_panelsCache;
+    mutable std::optional<QVariantList> m_invertersCache;
+    mutable std::optional<QVariantList> m_batteriesCache;
     QJsonArray m_userPanels;
     QJsonArray m_userInverters;
     QJsonArray m_catalogPanels;

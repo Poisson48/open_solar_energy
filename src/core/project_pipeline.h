@@ -6,13 +6,13 @@
 
 namespace ose {
 
-/** Orchestration parcours installateur : fingerprint, quote, invalidation. */
+/** Orchestration parcours installateur : fingerprint, invalidation, méta rapport. */
 class ProjectPipeline : public QObject {
     Q_OBJECT
 public:
     explicit ProjectPipeline(QObject* parent = nullptr);
 
-    /** Empreinte des entrées qui invalident les résultats calculés. */
+    /** Empreinte versionnée d'entrées persistées ; ne garantit pas la validité individuelle des résultats. */
     Q_INVOKABLE QString fingerprint(const QVariantMap& project) const;
 
     /** Parties lisibles de l’empreinte (pour diagnostic / affichage). */
@@ -28,11 +28,8 @@ public:
     Q_INVOKABLE QVariantMap staleDiagnosis(const QVariantMap& project) const;
 
 
-    /** Construit les lignes de devis à partir du projet (sizing/offgrid/grid/catalog). */
-    Q_INVOKABLE QVariantList buildQuoteLines(const QVariantMap& project) const;
-
-    /** Résumé chantier pour PDF / UI. */
-    Q_INVOKABLE QVariantMap buildQuoteMeta(const QVariantMap& project) const;
+    /** Résumé chantier (client, site, configuration) pour le rapport PDF et l'UI. */
+    Q_INVOKABLE QVariantMap buildReportMeta(const QVariantMap& project) const;
 
     /** Nombre de panneaux estimé depuis Ppeak et Wp catalogue. */
     Q_INVOKABLE int estimatePanelCount(double Ppeak, double panelWp = 400) const;

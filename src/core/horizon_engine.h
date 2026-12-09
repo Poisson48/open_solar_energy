@@ -26,6 +26,13 @@ public:
      * retourne totaux multi-années, séries annuelles, steps, elapsedMs.
      */
     Q_INVOKABLE QVariantMap simulate(const QVariantMap& params) const;
+    Q_INVOKABLE int simulateAsync(const QVariantMap& params);
+
+signals:
+    void simulationReady(int requestId, const QVariantMap& result);
+
+private:
+    int m_nextRequestId = 0;
 };
 
 } // namespace ose

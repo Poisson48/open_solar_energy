@@ -10,8 +10,103 @@ OseTabPage {
     nextTabId: AppController.nextPrimaryTab()
     nextTabLabel: AppController.tabLabel(AppController.nextPrimaryTab())
 
+    property bool calculatingOffgrid: false
+    property int offgridRequest: -1
+    property string offgridInputs: ""
+
+    function offgridInputSignature() {
+        return JSON.stringify([dayField.text, nightField.text, dodField.text, covField.text,
+                               deficitMax.text, modeBox.currentValue, battTech.currentText,
+                               offgridBatteryBox.currentValue])
+    }
+
+    Connections {
+        target: AppController
+        function onOffgridCalculationReady(requestId, ok, error, result) {
+            if (requestId !== root.offgridRequest) return
+            root.offgridRequest = -1
+            if (!ok) {
+                AppController.toast("Calcul hors réseau : " + error, 5000)
+            } else if (root.offgridInputSignature() !== root.offgridInputs) {
+                AppController.toast("Calcul non appliqué : les paramètres ont changé", 4500)
+            } else if (!AppController.commitOffgridCalculation(requestId)) {
+                AppController.toast("Calcul non appliqué : le projet a changé", 4500)
+            } else {
+                root.lastResult = result
+                root.recommendedBest = result.best || {}
+            }
+            root.calculatingOffgrid = false
+        }
+    }
+
+    property bool importingEnedis: false
+    property int enedisRequest: -1
+    property string enedisProjectId: ""
+    property string enedisInputs: ""
+
+    function enedisInputSignature() {
+        return JSON.stringify([Projects.currentProject.monthlyKwh, Projects.currentProject.formState,
+                               dayField.text, nightField.text])
+    }
+
+    Connections {
+        target: Enedis
+        function onFileParsed(requestId, r) {
+            if (requestId !== root.enedisRequest) return
+            root.enedisRequest = -1
+            if (Projects.currentId !== root.enedisProjectId) {
+                root.importingEnedis = false
+                return
+            }
+            if (root.enedisInputSignature() !== root.enedisInputs) {
+                AppController.toast("Import Enedis non appliqué : les données ont changé pendant la lecture", 4500)
+                root.importingEnedis = false
+                return
+            }
+            if (!r.ok) {
+                AppController.toast(r.error || "Import Enedis échoué", 3500)
+                root.importingEnedis = false
+                return
+            }
+            if (r.timedRows > 0 && !r.completeYear) {
+                AppController.toast("Import non appliqué : la série horodatée ne couvre pas une année civile complète et régulière", 6000)
+                root.importingEnedis = false
+                return
+            }
+            let dayK = r.loadDayKwh
+            let nightK = r.loadNightKwh
+            if (dayK === undefined && nightK === undefined) {
+                const kwh = (r.annualKwh || 0) / 365.0
+                dayK = Math.round(kwh * 0.55 * 10) / 10
+                nightK = Math.round(kwh * 0.45 * 10) / 10
+            }
+            dayField.text = String(dayK || 0)
+            nightField.text = String(nightK || 0)
+            Projects.updateCurrent({
+                monthlyKwh: r.monthlyKwh, enedisImport: r,
+                formState: Object.assign({}, Projects.currentProject.formState || {}, {
+                    loadDayKwh: dayK || 0, loadNightKwh: nightK || 0,
+                    dailyWh: Math.round(((dayK || 0) + (nightK || 0)) * 1000)
+                })
+            })
+            AppController.toast(r.halfHourly
+                ? ("Enedis 30 min : " + (dayK || 0) + " / " + (nightK || 0) + " kWh/j")
+                : ("Enedis : " + (dayK || 0) + " / " + (nightK || 0) + " kWh/j"))
+            root.importingEnedis = false
+        }
+    }
+
     property var lastResult: Projects.currentProject.offgridResult || ({})
     property var recommendedBest: (Projects.currentProject.offgridResult || {}).best || ({})
+    property string loadedProjectId: ""
+
+    Connections {
+        target: Projects
+        function onCurrentChanged() {
+            if (root.loadedProjectId !== Projects.currentId)
+                root.syncFromProject()
+        }
+    }
 
     readonly property real dayNightTotal: (Number(dayField.text) || 0) + (Number(nightField.text) || 0)
 
@@ -62,6 +157,8 @@ OseTabPage {
     }
 
     function syncFromProject() {
+        loadedProjectId = Projects.currentId
+        lastResult = Projects.currentProject.offgridResult || ({})
         const form = Projects.currentProject.formState || {}
         const en = Projects.currentProject.enedisImport || {}
         if (form.loadDayKwh !== undefined || form.loadNightKwh !== undefined) {
@@ -78,7 +175,11 @@ OseTabPage {
             dayField.text = String(Math.round(kwh * 0.55 * 10) / 10)
             nightField.text = String(Math.round(kwh * 0.45 * 10) / 10)
         }
-        if (form.dod !== undefined) dodField.text = String(form.dod)
+        dodField.text = String(form.dod !== undefined ? form.dod : 80)
+        covField.text = String(form.offgridCoverageTarget !== undefined ? form.offgridCoverageTarget
+                               : (lastResult.coverageTarget !== undefined ? lastResult.coverageTarget : 95))
+        deficitMax.text = String(form.maxDeficitDaysPct !== undefined ? form.maxDeficitDaysPct : 10)
+        modeBox.currentIndex = form.offgridMode === "economic" ? 1 : 0
         if (form.battTech) {
             const m = battTech.model
             for (let i = 0; i < m.length; ++i) {
@@ -114,80 +215,25 @@ OseTabPage {
     }
 
     function run() {
-        applyBattTech()
-        let weather = Projects.currentProject.weatherData || []
-        if (!weather.length) {
-            AppController.toast("Chargez une météo dans Lieu (Open-Meteo ou PVGIS)", 3500)
-            return
-        }
-        const dayK = Number(dayField.text) || 0
-        const nightK = Number(nightField.text) || 0
-        if (dayK + nightK <= 0) {
+        if (calculatingOffgrid) return
+        const day = Number(dayField.text) || 0
+        const night = Number(nightField.text) || 0
+        if (day + night <= 0) {
             AppController.toast("Renseignez la conso jour et/ou nuit (kWh/j)", 3500)
             return
         }
-        const loc = Projects.currentProject.location || {}
-        const form = Projects.currentProject.formState || {}
-        const site = Projects.currentProject.siteSurvey || {}
-        const en = Projects.currentProject.enedisImport || {}
-        const dailyWh = Math.round((dayK + nightK) * 1000)
-        const chosenBattery = Catalog.getBattery(form.batteryId || offgridBatteryBox.currentValue) || {}
-        const fixedKwh = Number(chosenBattery.energy_kwh) || (form.batteryId ? Number(form.battKwh) || 0 : 0)
-        const params = {
-            lat: loc.lat || 43.6,
-            weatherData: weather,
-            dayKwhPerDay: dayK,
-            nightKwhPerDay: nightK,
-            dailyConsumptionWh: dailyWh,
-            dod: Number(dodField.text),
-            coverageTarget: Number(covField.text),
-            tilt: form.tilt !== undefined ? form.tilt : 30,
-            azimuth: form.azimuth !== undefined ? form.azimuth : 0,
-            battCostPerKwh: 400,
-            pvCostPerKwc: 1000,
-            maxDeficitDaysPct: Number(deficitMax.text),
-            mode: modeBox.currentValue,
-            monthlyLoss: site.monthlyLoss || [],
-            halfHourlyKeep: site.halfHourlyKeep || [],
-            annualLossPct: site.annualLossPct || 0,
-            energyMode: form.energyMode || "study",
-            hourlyWeatherData: Projects.currentProject.hourlyWeatherData || {},
-            lossTree: form.lossTree || undefined,
-            losses: Number(form.losses !== undefined ? form.losses : 14),
-            useElectricalShade: form.energyMode === "study",
-            thermal: form.thermal || undefined
-        }
-        if (fixedKwh > 0) {
-            params.battKwhFixed = fixedKwh
-        }
-        // Si Enedis a fourni un profil 30 min, on l’utilise (forme réelle jour/nuit)
-        if (en.halfHourly && en.halfHourlyProfile && en.halfHourlyProfile.length >= 48)
-            params.halfHourlyLoadProfile = en.halfHourlyProfile
-
-        lastResult = Offgrid.run(params)
-        recommendedBest = lastResult.best || {}
-        Projects.updateCurrent({
-            offgridResult: lastResult,
-            formState: Object.assign({}, form, {
-                Ppeak: (lastResult.best || {}).Ppeak,
-                battKwh: fixedKwh || (lastResult.best || {}).battKwh,
-                batteryId: chosenBattery.id || form.batteryId || "",
-                batteryModel: chosenBattery.name || form.batteryModel || "",
-                dailyWh: dailyWh,
-                loadDayKwh: dayK,
-                loadNightKwh: nightK,
-                battTech: battTech.currentText,
-                dod: Number(dodField.text)
-            })
+        offgridInputs = offgridInputSignature()
+        offgridRequest = AppController.calculateOffgridAsync({
+            day: day, night: night, dod: Number(dodField.text),
+            coverage: Number(covField.text), deficit: Number(deficitMax.text),
+            mode: modeBox.currentValue, technology: battTech.currentText,
+            batteryId: offgridBatteryBox.currentValue || ""
         })
-        Projects.updateCurrent({
-            resultsFingerprint: Pipeline.fingerprint(Projects.currentProject),
-            resultsBasis: Pipeline.fingerprintParts(Projects.currentProject)
-        })
-        const b = lastResult.best || {}
-        AppController.autoSave("Calcul hors-réseau — "
-                               + (b.Ppeak || "?") + " kWc · "
-                               + (b.battKwh || "?") + " kWh batterie")
+        if (offgridRequest < 0) {
+            AppController.toast("Calcul hors réseau indisponible pendant cette opération", 4500)
+            return
+        }
+        calculatingOffgrid = true
     }
 
     Component.onCompleted: {
@@ -223,39 +269,16 @@ OseTabPage {
                 }
             }
             OseBtn {
-                text: "Importer Enedis → jour / nuit"
+                text: root.importingEnedis ? "Lecture Enedis…" : "Importer Enedis → jour / nuit"
                 kind: "outline"
+                enabled: !root.importingEnedis
                 onClicked: {
                     const path = AppController.openFileDialog("Enedis (*.csv *.txt *.zip);;Tous (*.*)")
                     if (!path) return
-                    const r = Enedis.parseFile(path)
-                    if (!r.ok) {
-                        AppController.toast(r.error || "Import Enedis échoué", 3500)
-                        return
-                    }
-                    let dayK = r.loadDayKwh
-                    let nightK = r.loadNightKwh
-                    if (dayK === undefined && nightK === undefined) {
-                        const kwh = (r.annualKwh || 0) / 365.0
-                        dayK = Math.round(kwh * 0.55 * 10) / 10
-                        nightK = Math.round(kwh * 0.45 * 10) / 10
-                    }
-                    dayField.text = String(dayK || 0)
-                    nightField.text = String(nightK || 0)
-                    Projects.updateCurrent({
-                        monthlyKwh: r.monthlyKwh,
-                        enedisImport: r,
-                        formState: Object.assign({}, Projects.currentProject.formState || {}, {
-                            loadDayKwh: dayK || 0,
-                            loadNightKwh: nightK || 0,
-                            dailyWh: Math.round(((dayK || 0) + (nightK || 0)) * 1000)
-                        })
-                    })
-                    AppController.toast(
-                        r.halfHourly
-                            ? ("Enedis 30 min : " + (dayK || 0) + " / " + (nightK || 0) + " kWh/j")
-                            : ("Enedis : " + (dayK || 0) + " / " + (nightK || 0) + " kWh/j")
-                    )
+                    root.enedisProjectId = Projects.currentId
+                    root.enedisInputs = root.enedisInputSignature()
+                    root.importingEnedis = true
+                    root.enedisRequest = Enedis.parseFileAsync(path)
                 }
             }
         }
@@ -308,6 +331,12 @@ OseTabPage {
                     model: ["LiFePO4", "NMC", "Plomb gel"]
                     onActivated: root.applyBattTech()
                 }
+            }
+            Label {
+                text: modeBox.currentValue === "economic"
+                      ? "Économique : coût minimal parmi les solutions respectant les objectifs."
+                      : "Autonomie max : couverture maximale parmi les solutions respectant les objectifs."
+                color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true
             }
             Label { text: "Batterie catalogue (optionnel)"; color: Theme.textDim; font.pixelSize: 12 }
             RowLayout {
@@ -362,7 +391,11 @@ OseTabPage {
             }
         }
 
-        OseBtn { text: "Optimiser Ppeak × batterie"; onClicked: root.run() }
+        OseBtn {
+            text: root.calculatingOffgrid ? "Calcul en cours…" : "Optimiser Ppeak × batterie"
+            enabled: !root.calculatingOffgrid
+            onClicked: root.run()
+        }
 
         results: ColumnLayout {
             spacing: 10
@@ -386,11 +419,12 @@ OseTabPage {
                 text: {
                     let s = "Charge : "
                     if (lastResult.loadSource === "enedis_halfhourly")
-                        s += "profil Enedis 30 min"
+                        s += "profil Enedis journalier demi-horaire"
                     else if (lastResult.loadSource === "day_night")
                         s += "jour/nuit saisis"
                     else
                         s += "profil synthétique"
+                    s += " · profil répété chaque jour, simulation demi-horaire"
                     s += " · " + (lastResult.dayKwhPerDay || 0) + " kWh jour / "
                        + (lastResult.nightKwhPerDay || 0) + " kWh nuit"
                     return s
@@ -399,7 +433,7 @@ OseTabPage {
             OseAlert {
                 visible: !!(lastResult.best) && lastResult.meetsTarget === false
                 kind: "warning"
-                text: "Aucune config n’atteint la couverture cible sur la grille explorée — recommandation = meilleure couverture possible."
+                text: "Aucune configuration ne respecte à la fois la couverture cible et le maximum de jours déficitaires sur la grille explorée — recommandation : meilleure couverture possible."
             }
             OseCard {
                 title: "Couverture mensuelle (batterie)"

@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QThreadPool>
 
 namespace ose {
 
@@ -15,8 +16,14 @@ namespace ose {
 class SnapshotHistory : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString currentBranch READ currentBranch NOTIFY historyChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 public:
     explicit SnapshotHistory(QObject* parent = nullptr);
+
+    bool busy() const { return m_pendingJobs > 0; }
+    // Les opérations du dépôt sont exécutées dans l’ordre de soumission.
+    Q_INVOKABLE int enqueue(const QString& operation, const QString& projectId,
+                            const QVariantMap& arguments = {});
 
     /** Commit le JSON projet (équivalent OseGit.save). id = hash court. */
     Q_INVOKABLE bool saveSnapshot(const QString& projectId, const QString& json,
@@ -46,6 +53,13 @@ public:
 
 signals:
     void historyChanged();
+    void busyChanged();
+    // Le signal natif transporte l'objet JSON partagé, sans conversion profonde
+    // vers JavaScript pour les vues qui écoutent uniquement operationFinished.
+    void operationPrepared(int requestId, const QString& operation, const QString& projectId,
+                           const QVariantMap& result);
+    void operationFinished(int requestId, const QString& operation, const QString& projectId,
+                           const QVariantMap& result);
 
 private:
     QString repoDir(const QString& projectId) const;
@@ -56,6 +70,9 @@ private:
     QString safeBranch(const QString& name) const;
 
     mutable QString m_lastProjectId;
+    QThreadPool m_queue;
+    int m_pendingJobs = 0;
+    int m_nextRequestId = 0;
 };
 
 } // namespace ose

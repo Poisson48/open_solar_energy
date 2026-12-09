@@ -3,10 +3,14 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QFutureWatcher>
 #include <QHash>
 #include <QJsonDocument>
 #include <QRandomGenerator>
+#include <QSaveFile>
 #include <QStandardPaths>
+#include <QtConcurrentRun>
 #include <QTimer>
 
 #include <algorithm>
@@ -14,12 +18,40 @@
 
 namespace ose {
 
-ProjectStore::ProjectStore(QObject* parent) : QAbstractListModel(parent)
+ProjectStore::ProjectStore(QObject* parent, const QString& storagePath)
+    : QAbstractListModel(parent), m_storagePath(storagePath)
 {
+    m_savePool.setMaxThreadCount(1);
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
     m_saveTimer->setInterval(350);
     connect(m_saveTimer, &QTimer::timeout, this, &ProjectStore::flushToDisk);
+    m_saveWatcher = new QFutureWatcher<QString>(this);
+    connect(m_saveWatcher, &QFutureWatcher<QString>::finished, this, &ProjectStore::saveFinished);
+}
+
+ProjectStore::~ProjectStore()
+{
+    m_saveTimer->stop();
+    // Filet de sécurité pour les sorties sans boucle d'événements (mise à jour,
+    // destruction du contrôleur). La fermeture normale attend sans bloquer l'UI.
+    if (m_saveInFlight) {
+        m_saveFuture.waitForFinished();
+        if (m_saveFuture.result().isEmpty())
+            m_writtenGeneration = m_activeGeneration;
+    }
+    if (!m_writesBlocked && saveDirty()) {
+        auto finalSave = QtConcurrent::run(&m_savePool, &ProjectStore::writeSnapshot,
+                                                  backupPath(), m_projects);
+        finalSave.waitForFinished();
+        if (!finalSave.result().isEmpty())
+            qWarning().noquote() << finalSave.result();
+    }
+}
+
+bool ProjectStore::savePending() const
+{
+    return m_saveInFlight || m_saveTimer->isActive();
 }
 
 int ProjectStore::rowCount(const QModelIndex& parent) const
@@ -85,17 +117,20 @@ QVariant ProjectStore::data(const QModelIndex& index, int role) const
 
 QVariantMap ProjectStore::currentProject() const
 {
-    const int i = indexOfId(m_currentId);
-    if (i < 0)
-        return {};
-    return m_projects.at(i).toObject().toVariantMap();
+    if (!m_currentProjectCacheValid) {
+        const int i = indexOfId(m_currentId);
+        m_currentProjectCache = i < 0 ? QVariantMap{} : m_projects.at(i).toObject().toVariantMap();
+        m_currentProjectCacheValid = true;
+    }
+    return m_currentProjectCache;
 }
 
 QString ProjectStore::backupPath() const
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(dir);
-    return dir + QStringLiteral("/projects_backup.json");
+    if (!m_storagePath.isEmpty())
+        return m_storagePath;
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+           + QStringLiteral("/projects_backup.json");
 }
 
 QString ProjectStore::newId() const
@@ -131,15 +166,38 @@ void ProjectStore::sortByUpdated()
 
 bool ProjectStore::load()
 {
-    beginResetModel();
-    m_projects = QJsonArray();
-    QFile f(backupPath());
-    if (f.open(QIODevice::ReadOnly)) {
-        QJsonParseError err;
-        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
-        if (err.error == QJsonParseError::NoError && doc.isArray())
-            m_projects = doc.array();
+    if (savePending() || saveDirty()) {
+        emit errorOccurred(QStringLiteral("Impossible de recharger : des modifications ne sont pas encore enregistrées"));
+        return false;
     }
+    const QString path = backupPath();
+    QJsonArray loaded;
+    if (QFileInfo::exists(path)) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) {
+            m_writesBlocked = true;
+            m_saveError = QStringLiteral("Impossible de lire la sauvegarde projets : %1").arg(f.errorString());
+            emit saveStateChanged();
+            emit errorOccurred(m_saveError);
+            return false;
+        }
+        const QByteArray bytes = f.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
+        if (f.error() != QFileDevice::NoError || err.error != QJsonParseError::NoError || !doc.isArray()) {
+            m_writesBlocked = true;
+            m_saveError = QStringLiteral("Sauvegarde projets illisible ou invalide ; fichier original conservé");
+            emit saveStateChanged();
+            emit errorOccurred(m_saveError);
+            return false;
+        }
+        loaded = doc.array();
+    }
+    m_writesBlocked = false;
+    m_saveError.clear();
+    m_currentProjectCacheValid = false;
+    beginResetModel();
+    m_projects = loaded;
     // Migration : une batterie EVShop sélectionnée impose sa capacité réelle.
     // Corrige les anciens projets où l'optimiseur hors-réseau avait écrasé
     // 75 kWh par sa recommandation (ex. 2 kWh) et purge le résultat obsolète.
@@ -190,42 +248,114 @@ bool ProjectStore::load()
             }
         }
     }
-    if (repaired)
-        flushToDisk();
-
     sortByUpdated();
+    if (repaired)
+        ++m_generation;
+    m_currentProjectCacheValid = false;
     endResetModel();
+    emit saveStateChanged();
     emit countChanged();
+    if (repaired)
+        saveAll();
     seedDemosIfEmpty();
     return true;
 }
 
 bool ProjectStore::saveAll()
 {
-    // Écriture disque seule — pas de beginResetModel (ANR Android + freeze UI)
-    return flushToDisk();
-}
-
-bool ProjectStore::flushToDisk()
-{
-    QFile f(backupPath());
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        emit errorOccurred(QStringLiteral("Impossible d'écrire la sauvegarde projets"));
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
         return false;
     }
-    f.write(QJsonDocument(m_projects).toJson(QJsonDocument::Compact));
-    return true;
+    ++m_generation;
+    m_saveTimer->stop();
+    flushToDisk();
+    return true; // demande acceptée, et non confirmation d'écriture
+}
+
+QString ProjectStore::writeSnapshot(const QString& path, const QJsonArray& projects)
+{
+    const QFileInfo target(path);
+    if (!QDir().mkpath(target.absolutePath()))
+        return QStringLiteral("Impossible de créer le dossier de sauvegarde : %1").arg(target.absolutePath());
+    QSaveFile f(path);
+    f.setDirectWriteFallback(false);
+    if (!f.open(QIODevice::WriteOnly))
+        return QStringLiteral("Impossible d'ouvrir la sauvegarde projets : %1").arg(f.errorString());
+    const QByteArray json = QJsonDocument(projects).toJson(QJsonDocument::Compact);
+    if (f.write(json) != json.size()) {
+        const QString error = f.errorString();
+        f.cancelWriting();
+        return QStringLiteral("Impossible d'écrire la sauvegarde projets : %1").arg(error);
+    }
+    if (!f.commit())
+        return QStringLiteral("Impossible de finaliser la sauvegarde projets : %1").arg(f.errorString());
+    return {};
+}
+
+void ProjectStore::flushToDisk()
+{
+    m_saveTimer->stop();
+    if (m_writesBlocked) {
+        emit saveStateChanged();
+        emit saveSettled(false);
+        return;
+    }
+    if (m_saveInFlight || !saveDirty())
+        return;
+    m_activeGeneration = m_generation;
+    const QJsonArray snapshot = m_projects;
+    const QString path = backupPath();
+    m_saveInFlight = true;
+    m_saveError.clear();
+    m_saveFuture = QtConcurrent::run(&m_savePool, &ProjectStore::writeSnapshot, path, snapshot);
+    m_saveWatcher->setFuture(m_saveFuture);
+    emit saveStateChanged();
+}
+
+void ProjectStore::saveFinished()
+{
+    const QString error = m_saveFuture.result();
+    m_saveInFlight = false;
+    if (error.isEmpty())
+        m_writtenGeneration = m_activeGeneration;
+    if (m_generation != m_activeGeneration) {
+        // Toujours attendre le commit physique précédent avant de lancer le suivant.
+        flushToDisk();
+        return;
+    }
+    m_saveError = error;
+    emit saveStateChanged();
+    if (!error.isEmpty())
+        emit errorOccurred(error);
+    if (!savePending())
+        emit saveSettled(error.isEmpty() && !saveDirty());
 }
 
 void ProjectStore::scheduleSave()
 {
-    if (m_saveTimer)
-        m_saveTimer->start();
+    ++m_generation;
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        emit saveStateChanged();
+        return;
+    }
+    m_saveTimer->start();
+    emit saveStateChanged();
+}
+
+bool ProjectStore::requestFlush()
+{
+    if (!saveDirty() && !savePending())
+        return true;
+    m_saveTimer->stop();
+    flushToDisk();
+    return false;
 }
 
 void ProjectStore::seedDemosIfEmpty()
 {
-    if (!m_projects.isEmpty())
+    if (m_writesBlocked || !m_projects.isEmpty())
         return;
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     QJsonObject demo;
@@ -249,6 +379,7 @@ void ProjectStore::seedDemosIfEmpty()
                                              });
     beginInsertRows({}, 0, 0);
     m_projects.append(demo);
+    ++m_generation;
     endInsertRows();
     saveAll();
     emit countChanged();
@@ -257,6 +388,10 @@ void ProjectStore::seedDemosIfEmpty()
 QString ProjectStore::createProject(const QString& name, const QString& installType,
                                     const QString& client)
 {
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        return {};
+    }
     const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     QJsonObject o;
     o.insert(QStringLiteral("id"), newId());
@@ -273,6 +408,7 @@ QString ProjectStore::createProject(const QString& name, const QString& installT
 
     beginInsertRows({}, 0, 0);
     m_projects.prepend(o);
+    ++m_generation;
     endInsertRows();
     saveAll();
     emit countChanged();
@@ -285,17 +421,27 @@ bool ProjectStore::openProject(const QString& id)
     if (indexOfId(id) < 0)
         return false;
     m_currentId = id;
+    m_currentProjectCacheValid = false;
     emit currentChanged();
     return true;
 }
 
 bool ProjectStore::removeProject(const QString& id)
 {
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        return false;
+    }
     const int i = indexOfId(id);
     if (i < 0)
         return false;
+    if (m_currentId == id)
+        m_currentProjectCacheValid = false;
     beginRemoveRows({}, i, i);
     m_projects.removeAt(i);
+    ++m_generation;
+    if (m_currentId == id)
+        m_currentProjectCacheValid = false;
     endRemoveRows();
     if (m_currentId == id) {
         m_currentId.clear();
@@ -308,6 +454,10 @@ bool ProjectStore::removeProject(const QString& id)
 
 QString ProjectStore::cloneProject(const QString& id, const QString& newName)
 {
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        return {};
+    }
     const int i = indexOfId(id);
     if (i < 0)
         return {};
@@ -324,6 +474,7 @@ QString ProjectStore::cloneProject(const QString& id, const QString& newName)
     copy.remove(QStringLiteral("share"));
     beginInsertRows({}, 0, 0);
     m_projects.prepend(copy);
+    ++m_generation;
     endInsertRows();
     saveAll();
     emit countChanged();
@@ -332,6 +483,10 @@ QString ProjectStore::cloneProject(const QString& id, const QString& newName)
 
 bool ProjectStore::updateCurrent(const QVariantMap& patch)
 {
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        return false;
+    }
     const int i = indexOfId(m_currentId);
     if (i < 0)
         return false;
@@ -340,6 +495,8 @@ bool ProjectStore::updateCurrent(const QVariantMap& patch)
         o.insert(it.key(), QJsonValue::fromVariant(it.value()));
     o.insert(QStringLiteral("updatedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     m_projects.replace(i, o);
+    ++m_generation;
+    m_currentProjectCacheValid = false;
     const QModelIndex idx = index(i);
     emit dataChanged(idx, idx);
     // currentChanged recharge tous les onglets — coûteux ; on l’émet mais
@@ -357,6 +514,7 @@ bool ProjectStore::setCurrentField(const QString& key, const QVariant& value)
 bool ProjectStore::closeCurrent()
 {
     m_currentId.clear();
+    m_currentProjectCacheValid = false;
     emit currentChanged();
     return true;
 }
@@ -400,7 +558,12 @@ bool ProjectStore::importProjectJson(const QString& json)
         emit errorOccurred(QStringLiteral("JSON projet invalide"));
         return false;
     }
-    QJsonObject o = doc.object();
+    return importProjectObject(doc.object());
+}
+
+bool ProjectStore::importProjectObject(const QJsonObject& project)
+{
+    QJsonObject o = project;
     if (!o.contains(QStringLiteral("id")))
         o.insert(QStringLiteral("id"), newId());
     if (!upsertProjectObject(o, true))
@@ -438,6 +601,10 @@ bool ProjectStore::upsertProjectObject(const QJsonObject& obj, bool stampUpdated
 
 bool ProjectStore::replaceProjectObject(const QJsonObject& obj)
 {
+    if (m_writesBlocked) {
+        emit errorOccurred(m_saveError);
+        return false;
+    }
     QJsonObject o = obj;
     const QString id = o.value(QStringLiteral("id")).toString();
     if (id.isEmpty()) {
@@ -445,12 +612,16 @@ bool ProjectStore::replaceProjectObject(const QJsonObject& obj)
         return false;
     }
     const int existing = indexOfId(id);
+    if (m_currentId == id)
+        m_currentProjectCacheValid = false;
     if (existing >= 0) {
         m_projects.replace(existing, o);
+        ++m_generation;
         emit dataChanged(index(existing), index(existing));
     } else {
         beginInsertRows({}, 0, 0);
         m_projects.prepend(o);
+        ++m_generation;
         endInsertRows();
         emit countChanged();
     }

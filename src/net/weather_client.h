@@ -5,6 +5,7 @@
 #include <QVariantMap>
 
 class QNetworkAccessManager;
+class QJsonObject;
 
 namespace ose {
 
@@ -27,7 +28,9 @@ public:
     QVariantList weatherData() const { return m_weather; }
     QVariantMap meta() const { return m_meta; }
     QVariantMap hourlyWeatherData() const { return m_hourly; }
-    bool hasHourly() const { return m_hourly.value(QStringLiteral("ghi")).toList().size() >= 24 * 30; }
+    bool hasHourly() const;
+    /** Valide le calendrier UTC et les mesures de la réponse archive horaire. */
+    static bool validHourlyResponse(const QJsonObject& hourly, int year);
 
     Q_INVOKABLE void fetchOpenMeteo(double lat, double lon);
     /** Année horaire GHI/DHI/T (Open-Meteo archive) — mode étude. */

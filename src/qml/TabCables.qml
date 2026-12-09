@@ -153,30 +153,14 @@ OseTabPage {
                         ? result.recommended.lossW : 0) + " W"
             }
             OseAlert {
+                visible: result.ok === false
+                kind: "warning"
+                text: result.error || "Aucune section conforme."
+            }
+            OseAlert {
                 visible: !!result.sectionRecommended
                 kind: "success"
                 text: "Section recommandée " + result.sectionRecommended + " mm² — vérifiez aussi le calibre protection."
-            }
-            OseBtn {
-                visible: !!result.sectionRecommended
-                text: "Ajouter coût câble au devis"
-                kind: "outline"
-                onClicked: {
-                    const sec = Number(result.sectionRecommended) || 6
-                    const L = Number(lField.text) || 20
-                    // Prix indicatif €/m selon section
-                    const pricePerM = sec <= 4 ? 1.2 : (sec <= 6 ? 1.8 : (sec <= 10 ? 2.8 : 4.5))
-                    const amount = Math.round(L * pricePerM * 100) / 100
-                    const extra = (Projects.currentProject.quoteExtraLines || []).slice()
-                    extra.push({
-                        label: "Câble " + sec + " mm² × " + L + " m",
-                        amount: amount,
-                        manual: true
-                    })
-                    Projects.updateCurrent({ quoteExtraLines: extra })
-                    AppController.currentTab = "quote"
-                    AppController.toast("Ligne devis +" + amount + " €")
-                }
             }
         }
     }

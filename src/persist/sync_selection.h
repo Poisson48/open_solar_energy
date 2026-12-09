@@ -19,7 +19,6 @@ inline constexpr auto Layout = "layout";
 inline constexpr auto Sizing = "sizing";
 inline constexpr auto Consumption = "consumption";
 inline constexpr auto Results = "results";
-inline constexpr auto Quote = "quote";
 inline constexpr auto History = "history";
 } // namespace SyncGroup
 

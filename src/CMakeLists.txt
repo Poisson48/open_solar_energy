@@ -40,6 +40,7 @@ add_library(applib STATIC
     app/theme.cpp
     app/appcontroller.cpp
     app/updater.cpp
+    app/update_signature.cpp
     app/platform.cpp
     app/device_attitude.cpp
     core/solar_math.cpp
@@ -122,12 +123,25 @@ if(TARGET Qt6::Pdf)
 endif()
 target_compile_options(applib PRIVATE ${OSE_WARN_FLAGS})
 target_compile_definitions(applib PUBLIC OSE_APP_VERSION="${OSE_VERSION_NAME}")
+set(OSE_UPDATE_PUBKEY_FILE "${CMAKE_SOURCE_DIR}/packaging/update-public-key.pem")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OSE_UPDATE_PUBKEY_FILE}")
+file(STRINGS "${OSE_UPDATE_PUBKEY_FILE}" OSE_UPDATE_PUBKEY_LINES REGEX "^[A-Za-z0-9+/=]+$")
+list(JOIN OSE_UPDATE_PUBKEY_LINES "" OSE_UPDATE_PUBKEY)
+if(NOT OSE_UPDATE_PUBKEY)
+    message(FATAL_ERROR "Clé publique de mise à jour manquante")
+endif()
+set_property(SOURCE app/update_signature.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS OSE_UPDATE_PUBKEY="${OSE_UPDATE_PUBKEY}")
 
 set(OSE_ASSET_FILES
     "${CMAKE_SOURCE_DIR}/packaging/open-solar-energy.png"
     "${CMAKE_SOURCE_DIR}/packaging/icon-192.png"
     "${CMAKE_SOURCE_DIR}/packaging/favicon-32.png"
     "${CMAKE_SOURCE_DIR}/data/demo_weather.json"
+    "${CMAKE_SOURCE_DIR}/data/branding/cb4tech-logo.png"
+    "${CMAKE_SOURCE_DIR}/data/cgv/cb4tech.txt"
+    "${CMAKE_SOURCE_DIR}/src/persist/report_template.tex"
+    "${CMAKE_SOURCE_DIR}/src/persist/report_client.tex"
     "${CMAKE_SOURCE_DIR}/data/rexel_catalog/catalog.json"
     "${CMAKE_SOURCE_DIR}/data/evshop_batteries/catalog.json"
     "${CMAKE_SOURCE_DIR}/data/rack_batteries/catalog.json"
@@ -166,7 +180,7 @@ set(OSE_QML_FILES
     qml/ObstacleLayer3D.qml
     qml/GridProof.qml
     qml/TabCables.qml
-    qml/TabQuote.qml
+    qml/TabReport.qml
     qml/TabIrradiation.qml
     qml/TabOptimizer.qml
     qml/TabTracker.qml

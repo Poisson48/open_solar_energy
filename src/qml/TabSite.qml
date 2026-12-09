@@ -294,7 +294,6 @@ OseTabPage {
         shadeResult = {
             monthly: monthly,
             halfHourlyKeep: keep,
-            halfHourlyKeepElectrical: result.halfHourlyKeepElectrical || [],
             annualLossPct: annual,
             mode: result.mode
         }
@@ -306,8 +305,6 @@ OseTabPage {
                 slope: Number(slope.text),
                 monthlyLoss: monthly,
                 halfHourlyKeep: keep,
-                halfHourlyKeepElectrical: result.halfHourlyKeepElectrical
-                        || (site.halfHourlyKeepElectrical || []),
                 annualLossPct: annual,
                 source: source
             }),

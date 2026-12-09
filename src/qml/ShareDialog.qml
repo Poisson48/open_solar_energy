@@ -9,6 +9,27 @@ OseDialog {
     showAccept: false
 
     property string qrPath: ""
+    property string qrStatus: ""
+    property int qrRequestId: 0
+    property bool qrBusy: false
+
+    function requestQr() {
+        qrPath = ""
+        qrStatus = "Génération du QR…"
+        qrBusy = true
+        qrRequestId = AppController.makeQrPngAsync(Share.lastInvite)
+    }
+
+    Connections {
+        target: AppController
+        function onQrPngReady(requestId, path, error) {
+            if (requestId !== root.qrRequestId)
+                return
+            root.qrBusy = false
+            root.qrPath = path
+            root.qrStatus = error
+        }
+    }
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -27,8 +48,7 @@ OseDialog {
             Material.background: Theme.primary
             Material.foreground: "#fff"
             onClicked: {
-                Share.publish(Projects.currentId, Projects.exportCurrentJson(),
-                              Projects.currentProject.name || "Projet")
+                AppController.publishCurrentProject()
             }
         }
 
@@ -36,7 +56,7 @@ OseDialog {
             target: Share
             function onLastInviteChanged() {
                 if (Share.lastInvite.length) {
-                    root.qrPath = AppController.makeQrPng(Share.lastInvite)
+                    root.requestQr()
                 }
             }
         }
@@ -49,6 +69,7 @@ OseDialog {
         }
 
         Image {
+            asynchronous: true
             visible: root.qrPath.length > 0
             source: root.qrPath.length ? ("file://" + root.qrPath) : ""
             Layout.preferredWidth: 180
@@ -58,7 +79,7 @@ OseDialog {
 
         Label {
             visible: Share.lastInvite.length > 0 && root.qrPath.length === 0
-            text: "QR indisponible — copiez l’invite ci-dessus."
+            text: root.qrStatus || "QR indisponible — copiez l’invite ci-dessus."
             color: Theme.textDim
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -74,9 +95,9 @@ OseDialog {
             }
             Button {
                 text: "Régénérer QR"
-                enabled: Share.lastInvite.length > 0
+                enabled: Share.lastInvite.length > 0 && !root.qrBusy
                 flat: true
-                onClicked: root.qrPath = AppController.makeQrPng(Share.lastInvite)
+                onClicked: root.requestQr()
             }
         }
     }

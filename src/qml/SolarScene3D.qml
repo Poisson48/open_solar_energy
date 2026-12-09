@@ -424,8 +424,8 @@ Item {
         const a = (Number(roof.azimuth) || 0) * Math.PI / 180
         const c = Math.cos(a)
         const s = Math.sin(a)
-        // Inverse de eulerRotation Y = -azimuth
-        return { x: dx * c + dz * s, z: -dx * s + dz * c }
+        // Inverse de eulerRotation Y = +azimuth PV (positif vers l'Ouest)
+        return { x: dx * c - dz * s, z: dx * s + dz * c }
     }
 
     function worldToPlan(roof, scenePos) {
@@ -883,7 +883,7 @@ Item {
                     // Toiture entière orientée (azimut) — panneaux en grille locale sans yaw individuel
                     Node {
                         x: sx
-                        eulerRotation: Qt.vector3d(0, -pAz, 0)
+                        eulerRotation: Qt.vector3d(0, pAz, 0)
 
                         RoofDeck3D {
                             roofId: rid
