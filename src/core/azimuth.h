@@ -9,10 +9,10 @@ namespace Azimuth {
 /**
  * Contrats d’azimut (ombre 3D / soleil) :
  * - Soleil & horizon : toujours 0° = Nord, sens horaire (Est=90°).
- * - formState / tilt-azimut PV : 0° = Sud (northToPv / pvToNorth).
+ * - formState / tilt-azimut PV : 0° = Sud, +90° = Ouest (northToPv / pvToNorth).
  * - Géométrie shade « monde » : Y-up, Est=+X, Nord=+Z, Sud=−Z
  *   (même repère que SolarScene3D + Layout3D.sunDirection).
- * - Toiture dans la scène : translation sceneX puis yaw Y = −azimuthPV
+ * - Toiture dans la scène : translation sceneX puis yaw Y = +azimuthPV
  *   ; le mesh d’ombrage applique la même transform pour coller au rendu GPU.
  */
 

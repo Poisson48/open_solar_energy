@@ -13,10 +13,8 @@ Item {
 
     readonly property var project: Projects.currentProject
     readonly property string installType: (project && project.installType) ? project.installType : "grid"
-    readonly property bool stale: Projects.currentId.length > 0 && Pipeline.isStale(project)
-    readonly property var diagnosis: (stale && Projects.currentId.length)
-                                     ? Pipeline.staleDiagnosis(project)
-                                     : ({ stale: false, summary: "", actions: [], canRefresh: false })
+    readonly property var diagnosis: AppController.resultsDiagnosis
+    readonly property bool stale: Projects.currentId.length > 0 && diagnosis.ready === true && diagnosis.stale === true
 
     readonly property string tab: AppController.currentTab
     readonly property bool onSite: tab === "site"
@@ -35,6 +33,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
+        enabled: !AppController.historyTransitionBusy
         spacing: 0
 
         ProjectBar {
@@ -103,6 +102,14 @@ Item {
             }
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: Projects.currentId.length > 0 && root.diagnosis.ready !== true
+            text: root.diagnosis.error || "Vérification des résultats en cours…"
+            color: Theme.textDim
+            font.pixelSize: Theme.fontSizeCaption
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? staleCol.implicitHeight + 16 : 0
@@ -150,13 +157,13 @@ Item {
                         }
                     }
                     OseBtn {
-                        text: "Mettre à jour les résultats"
+                        text: AppController.refreshResultsBusy ? "Recalcul en cours…" : "Mettre à jour les résultats"
                         kind: "primary"
                         implicitHeight: 28
                         font.pixelSize: Theme.fontSizeCaption
                         leftPadding: 12
                         rightPadding: 12
-                        enabled: root.diagnosis.canRefresh !== false
+                        enabled: root.diagnosis.canRefresh !== false && !AppController.refreshResultsBusy
                         onClicked: AppController.refreshStaleResults()
                     }
                 }
@@ -175,7 +182,9 @@ Item {
             // Onglets légers : un seul à la fois
             Loader {
                 anchors.fill: parent
-                active: !root.onHeavy3d
+                active: !root.onHeavy3d && root.tab !== "daily"
+                        && root.tab !== "sizing" && root.tab !== "offgrid"
+                        && root.tab !== "optimizer" && root.tab !== "grid"
                 visible: active
                 sourceComponent: {
                     switch (root.tab) {
@@ -184,13 +193,50 @@ Item {
                     case "grid": return gridComp
                     case "daily": return dailyComp
                     case "cables": return cablesComp
-                    case "quote": return quoteComp
+                    case "report": return reportComp
                     case "irradiation": return irrComp
                     case "optimizer": return optComp
                     case "tracker": return trackComp
                     default: return locComp
                     }
                 }
+            }
+
+            // Le formulaire réseau reste vivant jusqu'au retour du worker.
+            Loader {
+                anchors.fill: parent
+                active: root.tab === "grid" || (item !== null && item.calculating)
+                visible: root.tab === "grid"
+                sourceComponent: gridComp
+            }
+
+            // Conserve l'analyse pendant un calcul lancé en arrière-plan.
+            Loader {
+                anchors.fill: parent
+                active: root.tab === "daily" || (item !== null && item.calculating)
+                visible: root.tab === "daily"
+                sourceComponent: dailyComp
+            }
+
+            // Garde les formulaires vivants pendant un import en cours.
+            Loader {
+                anchors.fill: parent
+                active: root.tab === "sizing" || (item !== null && (item.importingEnedis || item.calculatingSizing || item.optimizingTilt))
+                visible: root.tab === "sizing"
+                sourceComponent: sizingComp
+            }
+            Loader {
+                anchors.fill: parent
+                active: root.tab === "offgrid" || (item !== null && (item.importingEnedis || item.calculatingOffgrid))
+                visible: root.tab === "offgrid"
+                sourceComponent: offgridComp
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: root.tab === "optimizer" || (item !== null && item.calculating)
+                visible: root.tab === "optimizer"
+                sourceComponent: optComp
             }
 
             // Site / Layout : créés à la première visite, puis gardés (View3D)
@@ -217,7 +263,7 @@ Item {
     Component { id: dailyComp; TabDaily {} }
     Component { id: layoutComp; TabLayout {} }
     Component { id: cablesComp; TabCables {} }
-    Component { id: quoteComp; TabQuote {} }
+    Component { id: reportComp; TabReport {} }
     Component { id: irrComp; TabIrradiation {} }
     Component { id: optComp; TabOptimizer {} }
     Component { id: trackComp; TabTracker {} }

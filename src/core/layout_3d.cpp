@@ -48,8 +48,13 @@ QVariantMap Layout3D::computeLayout(const QVariantMap& cfg) const
     const double arrayAlong = rows > 0 ? rows * panelH + (rows - 1) * gapZ : 0;
     const double arrayW = cols > 0 ? cols * panelW + (cols - 1) * gapX : 0;
     const double arrayD = arrayAlong * cosT + kPanelThick * sinT;
-    const bool fitsW = arrayW <= roofW + 1e-6;
-    const bool fitsD = arrayD <= roofD + 1e-6;
+    const double yawRad = azimuth * M_PI / 180.0;
+    const double cosY = std::cos(yawRad);
+    const double sinY = std::sin(yawRad);
+    const double rotatedW = std::abs(cosY) * arrayW + std::abs(sinY) * arrayD;
+    const double rotatedD = std::abs(sinY) * arrayW + std::abs(cosY) * arrayD;
+    const bool fitsW = rotatedW <= roofW + 1e-6;
+    const bool fitsD = rotatedD <= roofD + 1e-6;
     const int placed = std::min(nPanels, rows * cols);
     const double panelArea = panelW * panelH;
     const double surfaceUsed = std::round(placed * panelArea * 100) / 100;
@@ -58,9 +63,6 @@ QVariantMap Layout3D::computeLayout(const QVariantMap& cfg) const
     // Positions monde Quick3D : Y up, toiture centrée sur origine, X=largeur, Z=profondeur
     // Azimut PV 0° = Sud → -Z monde
     // Rangées coplanaires : (z,y) = along·(cos,sin) — à 90° tout le pas est en Y, z≈0.
-    const double yawRad = azimuth * M_PI / 180.0;
-    const double cosY = std::cos(yawRad);
-    const double sinY = std::sin(yawRad);
     const double clear = mountHeight + (arrayAlong / 2.0) * sinT;
 
     QVariantList positions;
@@ -76,8 +78,8 @@ QVariantMap Layout3D::computeLayout(const QVariantMap& cfg) const
             const double lz = along * cosT;
             const double wy = along * sinT + clear;
             // Rotation yaw autour de Y
-            const double wx = lx * cosY - lz * sinY;
-            const double wz = lx * sinY + lz * cosY;
+            const double wx = lx * cosY + lz * sinY;
+            const double wz = -lx * sinY + lz * cosY;
             positions.append(QVariantMap{
                 {QStringLiteral("x"), wx},
                 {QStringLiteral("y"), wy},
@@ -205,7 +207,7 @@ QVariantMap Layout3D::sampleShading(const QVariantMap& layout, const QVariantLis
     int lit = 0;
     const int total = positions.size();
     if (sunElev <= 0 || total == 0) {
-        return {{QStringLiteral("shadedFraction"), 1.0},
+        return {{QStringLiteral("shadedFraction"), total > 0 ? 100.0 : 0.0},
                 {QStringLiteral("litPanels"), 0},
                 {QStringLiteral("totalPanels"), total},
                 {QStringLiteral("keep"), 0.0}};
@@ -219,8 +221,8 @@ QVariantMap Layout3D::sampleShading(const QVariantMap& layout, const QVariantLis
         // Cosinus d'incidence simplifié (normale panneau)
         const double tilt = p.value(QStringLiteral("tilt")).toDouble() * M_PI / 180.0;
         const double yaw = p.value(QStringLiteral("yaw")).toDouble() * M_PI / 180.0;
-        // Normale : inclinaison vers Sud (yaw)
-        const double nx = std::sin(yaw) * std::sin(tilt);
+        // Azimut PV positif vers l'Ouest (−X), depuis le Sud (−Z).
+        const double nx = -std::sin(yaw) * std::sin(tilt);
         const double ny = std::cos(tilt);
         const double nz = -std::cos(yaw) * std::sin(tilt);
         const double ndot = nx * dx + ny * dy + nz * dz;

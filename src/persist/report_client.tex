@@ -1,0 +1,104 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[table]{xcolor}
+\usepackage{textcomp,graphicx,array,longtable,geometry,fancyhdr,hyperref,needspace,pict2e}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\geometry{left=20mm,right=20mm,top=22mm,bottom=19mm,headheight=15pt,headsep=6mm,footskip=11mm}
+\definecolor{osegreen}{HTML}{17673F}
+\definecolor{osedark}{HTML}{123A32}
+\definecolor{osegray}{HTML}{425850}
+\definecolor{oselight}{HTML}{EDF4EF}
+\definecolor{osegold}{HTML}{D89D3D}
+\hypersetup{colorlinks=true,urlcolor=osegreen,linkcolor=osegreen,pdftitle={Étude photovoltaïque},pdfauthor={CB4TECH}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.22}
+\setlength{\LTleft}{0pt}
+\setlength{\LTright}{0pt}
+\setlength{\LTpre}{3pt}
+\setlength{\LTpost}{5pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\bfseries\color{osegreen} CB4TECH}
+\fancyhead[R]{\small\color{osegray} ÉTUDE PHOTOVOLTAÏQUE}
+\fancyfoot[L]{\small\color{osegray} CB4TECH · Dossier de simulation}
+\fancyfoot[R]{\small\color{osegray} \thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\reportsection}[2]{\Needspace{5\baselineskip}\pdfbookmark[0]{#2}{#1}\section*{\color{osegreen}#2}\vspace{-2mm}{\color{oselight}\hrule height 0.8pt}\nobreak\vspace{2mm}}
+\newcommand{\chapterband}[3]{\clearpage\phantomsection\label{#2}\pdfbookmark[0]{#3}{bm-#2}\noindent\colorbox{osedark}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{3mm}\hspace*{3mm}{\small\bfseries\color{osegold} #1}\par\hspace*{3mm}{\LARGE\bfseries\color{white} #3}\par\vspace{2mm}}}\par\vspace{3mm}}
+\newcommand{\kv}[2]{\textcolor{osegray}{#1} & \bfseries #2\\}
+\newcommand{\metric}[2]{\begin{minipage}[t]{0.29\linewidth}\raggedright{\Large\bfseries\color{osedark}#1}\par\small #2\end{minipage}}
+\newcommand{\panel}[1]{{\setlength{\fboxsep}{10pt}\noindent\colorbox{oselight}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}}\par}
+\newenvironment{reporttable}{\rowcolors{1}{oselight}{white}\begin{longtable}{@{\hspace{4pt}}p{0.61\textwidth}p{0.33\textwidth}@{}}}{\end{longtable}\rowcolors{1}{}{}}
+\newcommand{\datanote}[1]{{\small\color{osegray}#1\par}}
+\newcommand{\navrow}[2]{\noindent\hyperref[#1]{#2}\dotfill\pageref*{#1}\par\vspace{2mm}}
+\newcommand{\chainstage}[3]{\panel{{\small\bfseries\color{osegreen}#1}\par\textbf{#2}\hfill{\large\bfseries\color{osedark}#3}}}
+\newcommand{\chainarrow}{\par\noindent\hspace*{12pt}{\color{osegreen}$\downarrow$}\par}
+\newcommand{\datahead}[1]{\textcolor{white}{\bfseries #1}}
+\newcommand{\sharebar}[2]{\begingroup\setlength{\unitlength}{\linewidth}\noindent\rlap{\color{oselight}\rule{\linewidth}{8pt}}{\color{osegreen}\rule{#1\unitlength}{8pt}}\par\datanote{#2}\endgroup}
+
+\begin{document}
+\thispagestyle{empty}
+\includegraphics[width=53mm,height=23mm,keepaspectratio]{logo.png}\hfill{\small\color{osegray}@@DATE@@}
+
+\vspace{12mm}
+\noindent\colorbox{osedark}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{6mm}\leftskip=6mm\rightskip=6mm
+{\small\bfseries\color{osegold} DOSSIER DE SIMULATION\par}\vspace{3mm}
+{\Huge\bfseries\color{white} Étude photovoltaïque\par}
+{\LARGE\color{white}@@PROJECT@@\par}\vspace{5mm}}}
+\vspace{3mm}
+@@CONTACT@@
+\vspace{6mm}
+\pdfbookmark[0]{Résultats clés}{synthese}
+\panel{@@SUMMARY@@}
+
+\section*{\color{osegreen}Résultats clés}
+@@CUSTOMEROVERVIEW@@
+
+\vfill
+\section*{\color{osegreen}Dans ce dossier}
+\navrow{site}{01\hspace{1em} Site et hypothèses de simulation}
+\navrow{production}{02\hspace{1em} Production et bilan mensuel}
+\navrow{pertes}{03\hspace{1em} De l’irradiation à la production}
+\navrow{utilisation}{04\hspace{1em} Usages, économies et recettes}
+\navrow{projection}{05\hspace{1em} Projection sur 30 ans}
+\vspace{5mm}
+\datanote{CB4TECH · Étude de production et de valorisation de l’électricité solaire.}
+
+\chapterband{01 / MODÈLE}{site}{Site et hypothèses de simulation}
+\reportsection{installation}{Configuration étudiée}
+@@CUSTOMERCONFIG@@
+\reportsection{hypotheses}{Données de la simulation}
+@@CUSTOMERINPUTS@@
+@@MATERIEL@@
+
+\chapterband{02 / PRODUCTIBLE}{production}{Production et bilan mensuel}
+@@PRODCHART@@
+@@CUSTOMERMONTHLY@@
+\datanote{Horiz. : irradiation globale horizontale. Plan PV : irradiation incidente sur le plan des modules. AC : électricité en courant alternatif, avant répartition entre les usages et le réseau.}
+
+\chapterband{03 / CHAÎNE ÉNERGÉTIQUE}{pertes}{De l’irradiation à la production}
+@@CUSTOMERCHAIN@@
+
+\chapterband{04 / VALORISATION}{utilisation}{Usages, économies et recettes}
+\reportsection{bilan-usages}{Bilan des usages}
+@@CUSTOMERFLOWS@@
+\reportsection{finances}{Vos économies et recettes}
+@@CUSTOMERFINANCE@@
+\reportsection{demarches}{Pour la suite de votre projet}
+@@NOTES@@
+
+\chapterband{05 / PROJECTION}{projection}{Projection sur 30 ans}
+@@PROJECTION@@
+
+% Réservé à la clientèle professionnelle : remplacer \iffalse par \iftrue si ces CGV s'appliquent.
+\iffalse
+\clearpage
+\reportsection{cgv}{Conditions générales de vente CB4TECH}
+{\small @@CGV@@\par}
+\fi
+\end{document}

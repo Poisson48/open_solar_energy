@@ -17,6 +17,10 @@ OseTabPage {
     property var obstacles: []
     property var shadeResult: ({})
     property bool syncing: false
+    property bool photoMode: false
+    /** Empêche loadFromProject pendant patch post-photo / calcul async */
+    property bool suppressProjectReload: false
+    property bool _awaitingSiteShade: false
     property int nextPointId: 1
     property real roofAzimuth: 0
     property real roofLineLenM: 0
@@ -240,69 +244,92 @@ OseTabPage {
     }
 
     function persistAndCompute() {
+        // Chemin async — ne jamais bloquer le thread UI (ANR Android)
+        root.startShadeComputeAsync()
+    }
+
+    function startShadeComputeAsync() {
         let weather = Projects.currentProject.weatherData || []
         if (!weather.length) {
             AppController.toast("Chargez une météo dans Lieu et météo", 3500)
             persistSiteInputs()
             return
         }
-        const loc = Projects.currentProject.location || {}
-        const site = Projects.currentProject.siteSurvey || {}
-        const layout = LayoutRoofs.migrate(Projects.currentProject.layout || {})
-        const hasPanels = LayoutRoofs.totalPanels(layout) > 0
-        const hasObstacles = (root.obstacles || []).length > 0
-
-        let monthly = []
-        let keep = []
-        let annual = 0
-        let source = "horizon"
-
-        // Panneaux / obstacles 3D → moteur riche ; sinon horizon seul (plus rapide)
-        if (hasPanels || hasObstacles) {
-            const full = ShadingEngine.computeFull({
-                lat: loc.lat || 43.6,
-                weatherData: weather,
-                horizonPoints: points,
-                obstacles: root.obstacles || [],
-                layout: layout,
-                shadeEngine: "precise"
-            })
-            monthly = full.monthlyLoss || []
-            keep = full.halfHourlyKeep || []
-            annual = Number(full.annualLossPct) || 0
-            source = "shading3d"
-            shadeResult = {
-                monthly: monthly,
-                halfHourlyKeep: keep,
-                halfHourlyKeepElectrical: full.halfHourlyKeepElectrical || [],
-                annualLossPct: annual,
-                mode: full.mode
-            }
-        } else {
-            shadeResult = SiteShade.computeShading(loc.lat || 43.6, points, weather)
-            monthly = shadeResult.monthly || []
-            keep = shadeResult.halfHourlyKeep || []
-            annual = Number(shadeResult.annualLossPct) || 0
-            source = "horizon"
+        if (ShadingEngine.computing) {
+            AppController.toast("Calcul ombrage déjà en cours…", 2000)
+            persistSiteInputs()
+            return
         }
+        const loc = Projects.currentProject.location || {}
+        const layout = LayoutRoofs.migrate(Projects.currentProject.layout || {})
+        persistSiteInputs()
+        root._awaitingSiteShade = true
+        const ok = ShadingEngine.startComputeFull({
+            lat: loc.lat || 43.6,
+            weatherData: weather,
+            horizonPoints: root.points,
+            obstacles: root.obstacles || [],
+            layout: layout,
+            shadeEngine: "precise"
+        })
+        if (!ok) {
+            root._awaitingSiteShade = false
+            AppController.toast("Impossible de démarrer le calcul d’ombrage", 3000)
+        } else {
+            AppController.toast("Calcul ombrage…", 2000)
+        }
+    }
 
+    function applyShadeComputeResult(result) {
+        if (!result)
+            return
+        const site = Projects.currentProject.siteSurvey || {}
+        const monthly = result.monthlyLoss || result.monthly || []
+        const keep = result.halfHourlyKeep || []
+        const annual = Number(result.annualLossPct) || 0
+        const layout = LayoutRoofs.migrate(Projects.currentProject.layout || {})
+        const source = (LayoutRoofs.totalPanels(layout) > 0 || (root.obstacles || []).length > 0)
+                       ? "shading3d" : "horizon"
+        root.suppressProjectReload = true
+        shadeResult = {
+            monthly: monthly,
+            halfHourlyKeep: keep,
+            annualLossPct: annual,
+            mode: result.mode
+        }
         Projects.updateCurrent({
             siteSurvey: Object.assign({}, site, {
-                points: points,
+                points: root.points,
                 obstacles: root.obstacles,
                 compassOffset: Number(compass.text),
                 slope: Number(slope.text),
                 monthlyLoss: monthly,
                 halfHourlyKeep: keep,
-                halfHourlyKeepElectrical: shadeResult.halfHourlyKeepElectrical
-                        || (site.halfHourlyKeepElectrical || []),
                 annualLossPct: annual,
                 source: source
             }),
             resultsFingerprint: ""
         })
+        root.suppressProjectReload = false
         if (typeof sunHost !== "undefined" && sunHost.repaintAll)
             sunHost.repaintAll()
+        AppController.toast("Ombrage OK — " + annual + " %/an", 3000)
+    }
+
+    Connections {
+        target: ShadingEngine
+        function onComputeFinished(result) {
+            if (!root._awaitingSiteShade)
+                return
+            root._awaitingSiteShade = false
+            root.applyShadeComputeResult(result)
+        }
+        function onComputeFailed(err) {
+            if (!root._awaitingSiteShade)
+                return
+            root._awaitingSiteShade = false
+            AppController.toast("Ombrage échoué : " + (err || "?"), 4000)
+        }
     }
 
     Component.onCompleted: {
@@ -310,11 +337,22 @@ OseTabPage {
         // Ne pas recalculer l'ombrage horizon au boot (lent) — bouton « Calculer »
     }
 
-    function addPoint(az, elev) {
+    function addPoint(az, elev, source, deferShade) {
         let pts = root.points.slice()
-        pts.push({ az: az, elev: elev, source: "manual", id: root.nextPointId++ })
-        pts.sort(function (a, b) { return a.az - b.az })
+        pts.push({
+            az: az,
+            elev: elev,
+            source: source || "manual",
+            id: root.nextPointId++
+        })
+        // Pas de sort pendant le mode photo : évite de reconstruire tout le Repeater
+        if (!(deferShade || root.photoMode))
+            pts.sort(function (a, b) { return a.az - b.az })
         root.points = pts
+        if (deferShade || root.photoMode) {
+            // Mémoire seule — persist/saveAll + loadFromProject figent la caméra 1–2 s
+            return
+        }
         root.persistAndCompute()
     }
 
@@ -322,11 +360,15 @@ OseTabPage {
         let pts = root.points.slice()
         pts.splice(index, 1)
         root.points = pts
+        if (root.photoMode)
+            return
         root.persistAndCompute()
     }
 
     function removePointById(id) {
         root.points = root.points.filter(function (p) { return Number(p.id) !== Number(id) })
+        if (root.photoMode)
+            return
         root.persistAndCompute()
     }
 
@@ -335,9 +377,7 @@ OseTabPage {
         return id
     }
 
-    function applyRoofOrientation() {
-        const tilt = Number(panelTiltField.text)
-        const az = Number(root.roofAzimuth) || 0
+    function applyRoofGeometry(tilt, az, updatePositions) {
         const form = Projects.currentProject.formState || {}
         const site = Projects.currentProject.siteSurvey || {}
         const line = siteMap.hasLine ? {
@@ -357,69 +397,89 @@ OseTabPage {
             tilt: tilt,
             azimuth: az
         })
-        const r = LayoutRoofs.getActiveRoof(st)
-        if (r && r.positions && r.positions.length) {
-            const pw = Number(r.panelW) || 1.13
-            const ph = Number(r.panelH) || 1.76
-            const rows = Math.max(1, Number(r.rows) || 1)
-            const gapZ = Number(r.gapZ !== undefined ? r.gapZ : r.gap) || 0.03
-            const mount = Number(r.mountHeight !== undefined ? r.mountHeight : 0.08)
-            const t = tilt * Math.PI / 180
-            const cosT = Math.cos(t)
-            const sinT = Math.sin(t)
-            const arrayAlong = rows * ph + (rows - 1) * gapZ
-            const clear = mount + (arrayAlong / 2) * sinT
-            const next = []
-            for (let i = 0; i < r.positions.length; ++i) {
-                const p = Object.assign({}, r.positions[i])
-                let along = Number(p.along)
-                if (isNaN(along)) {
-                    if (Math.abs(cosT) >= 1e-6)
-                        along = (Number(p.z) || 0) / cosT
-                    else if (Math.abs(sinT) >= 1e-6)
-                        along = ((Number(p.y) || clear) - clear) / sinT
-                    else
-                        along = Number(p.z) || 0
+        if (updatePositions) {
+            const r = LayoutRoofs.getActiveRoof(st)
+            if (r && r.positions && r.positions.length) {
+                const pw = Number(r.panelW) || 1.13
+                const ph = Number(r.panelH) || 1.76
+                const rows = Math.max(1, Number(r.rows) || 1)
+                const gapZ = Number(r.gapZ !== undefined ? r.gapZ : r.gap) || 0.03
+                const mount = Number(r.mountHeight !== undefined ? r.mountHeight : 0.08)
+                const t = tilt * Math.PI / 180
+                const cosT = Math.cos(t)
+                const sinT = Math.sin(t)
+                const arrayAlong = rows * ph + (rows - 1) * gapZ
+                const clear = mount + (arrayAlong / 2) * sinT
+                const next = []
+                for (let i = 0; i < r.positions.length; ++i) {
+                    const p = Object.assign({}, r.positions[i])
+                    let along = Number(p.along)
+                    if (isNaN(along)) {
+                        if (Math.abs(cosT) >= 1e-6)
+                            along = (Number(p.z) || 0) / cosT
+                        else if (Math.abs(sinT) >= 1e-6)
+                            along = ((Number(p.y) || clear) - clear) / sinT
+                        else
+                            along = Number(p.z) || 0
+                    }
+                    p.along = along
+                    p.z = along * cosT
+                    p.y = along * sinT + clear
+                    p.tilt = tilt
+                    p.yaw = 0
+                    if (p.w === undefined)
+                        p.w = pw
+                    if (p.h === undefined)
+                        p.h = ph
+                    next.push(p)
                 }
-                p.along = along
-                p.z = along * cosT
-                p.y = along * sinT + clear
-                p.tilt = tilt
-                p.yaw = 0
-                if (p.w === undefined)
-                    p.w = pw
-                if (p.h === undefined)
-                    p.h = ph
-                next.push(p)
+                st = LayoutRoofs.updateRoof(st, activeId, { positions: next })
             }
-            st = LayoutRoofs.updateRoof(st, activeId, { positions: next })
         }
 
         layoutRoofs = st
+        const formPatch = { azimuth: az }
+        const sitePatch = {
+            points: root.points,
+            obstacles: root.obstacles,
+            compassOffset: Number(compass.text),
+            roofLine: line,
+            monthlyLoss: (shadeResult.monthly || site.monthlyLoss),
+            halfHourlyKeep: (shadeResult.halfHourlyKeep || site.halfHourlyKeep),
+            annualLossPct: (shadeResult.annualLossPct !== undefined
+                            ? shadeResult.annualLossPct : site.annualLossPct)
+        }
+        if (updatePositions) {
+            formPatch.tilt = tilt
+            sitePatch.slope = tilt
+        }
         Projects.updateCurrent({
-            formState: Object.assign({}, form, {
-                tilt: tilt,
-                azimuth: az
-            }),
+            formState: Object.assign({}, form, formPatch),
             layout: st,
-            siteSurvey: Object.assign({}, site, {
-                points: root.points,
-                obstacles: root.obstacles,
-                slope: tilt,
-                compassOffset: Number(compass.text),
-                roofLine: line,
-                monthlyLoss: (shadeResult.monthly || site.monthlyLoss),
-                halfHourlyKeep: (shadeResult.halfHourlyKeep || site.halfHourlyKeep),
-                annualLossPct: (shadeResult.annualLossPct !== undefined
-                                ? shadeResult.annualLossPct : site.annualLossPct)
-            })
+            siteSurvey: Object.assign({}, site, sitePatch)
         })
-        slope.text = String(tilt)
         syncSiteScene()
-        AppController.toast("Orientation appliquée : tilt " + tilt + "° · azimut "
-                            + Math.round(az * 10) / 10 + "° → Implantation")
-        AppController.autoSave("Orientation toiture carte — tilt " + tilt
-                               + "° / az " + Math.round(az))
+    }
+
+    /** Lâcher du tracé : applique automatiquement l'azimut (le tilt reste manuel). */
+    function applyRoofAzimuthAuto() {
+        if (syncing) return
+        const az = Number(root.roofAzimuth) || 0
+        const tilt = Number(panelTiltField.text) || 30
+        applyRoofGeometry(tilt, az, false)
+        AppController.toast("Azimut appliqué : " + Math.round(az * 10) / 10 + "°")
+        AppController.autoSave("Orientation toiture — azimut " + Math.round(az) + "°")
+    }
+
+    /** Inclinaison panneaux saisie manuellement (toiture / ombrière). */
+    function applyRoofTilt() {
+        if (syncing) return
+        const tilt = Number(panelTiltField.text)
+        const az = Number(root.roofAzimuth) || 0
+        applyRoofGeometry(tilt, az, true)
+        slope.text = String(tilt)
+        AppController.toast("Inclinaison appliquée : " + tilt + "°")
+        AppController.autoSave("Inclinaison panneaux — " + tilt + "°")
     }
 
     property real _lastBearingNorth: 0
@@ -434,7 +494,12 @@ OseTabPage {
 
     Connections {
         target: Projects
-        function onCurrentChanged() { root.loadFromProject() }
+        function onCurrentChanged() {
+            // Ne pas recharger le projet pendant le viseur / patch async (ANR)
+            if (root.photoMode || root.suppressProjectReload)
+                return
+            root.loadFromProject()
+        }
     }
 
     OseFormResults {
@@ -462,14 +527,26 @@ OseTabPage {
                     onClicked: root.addPoint(Number(azIn.text), Number(elIn.text))
                 }
                 OseBtn {
+                    text: root.photoMode ? "Stop photo + calcul" : "📷 Mode photo + boussole"
+                    kind: "primary"
+                    visible: AppController.isPhoneDevice || Qt.platform.os === "android"
+                    onClicked: {
+                        if (root.photoMode)
+                            photoCam.stop()
+                        else
+                            root.startPhotoMode()
+                    }
+                }
+                OseBtn {
                     text: "Recalculer"
                     kind: "outline"
+                    enabled: !root.photoMode
                     onClicked: root.persistAndCompute()
                 }
                 OseBtn {
                     text: "Tout effacer"
                     kind: "flat"
-                    enabled: root.points.length > 0
+                    enabled: root.points.length > 0 && !root.photoMode
                     onClicked: {
                         root.points = []
                         root.shadeResult = {}
@@ -535,47 +612,23 @@ OseTabPage {
 
         OseCard {
             title: "Carte 2D — orientation toiture"
-            hint: "Vue satellite : tracez une flèche du faîtage vers l’égout (sens de la pente = face des panneaux). Puis précisez l’inclinaison."
+            hint: "Vue satellite zoomée sur le lieu : tracez une flèche du faîtage vers l’égout. L’azimut est appliqué automatiquement ; l’inclinaison se règle manuellement."
 
             Flow {
                 Layout.fillWidth: true
                 spacing: 6
                 OseBtn {
-                    text: siteMap.interactionMode === "line" ? "Mode tracé actif" : "Tracer la ligne"
+                    text: siteMap.interactionMode === "line"
+                          ? "Tracé en cours…"
+                          : (root.hasRoofLine ? "Modifier" : "Tracer")
                     kind: siteMap.interactionMode === "line" ? "primary" : "outline"
                     onClicked: {
                         siteMap.interactionMode = "line"
                         siteMap.mapLayer = "sat"
-                        AppController.toast("Glissez sur la carte : A → B = sens de la pente", 3500)
+                        AppController.toast(root.hasRoofLine
+                                            ? "Retracez : faîtage → égout"
+                                            : "Glissez : faîtage → égout (sens de la pente)", 3500)
                     }
-                }
-                OseBtn {
-                    text: "Déplacer la carte"
-                    kind: "outline"
-                    onClicked: siteMap.interactionMode = "pan"
-                }
-                OseBtn {
-                    text: "Effacer la ligne"
-                    kind: "flat"
-                    enabled: siteMap.hasLine || root.hasRoofLine
-                    onClicked: {
-                        siteMap.clearRoofLine()
-                        root.hasRoofLine = false
-                        const site = Projects.currentProject.siteSurvey || {}
-                        const next = Object.assign({}, site)
-                        delete next.roofLine
-                        Projects.updateCurrent({ siteSurvey: next })
-                    }
-                }
-                OseBtn {
-                    text: "Satellite"
-                    kind: siteMap.mapLayer === "sat" ? "primary" : "outline"
-                    onClicked: siteMap.mapLayer = "sat"
-                }
-                OseBtn {
-                    text: "Plan"
-                    kind: siteMap.mapLayer === "map" ? "primary" : "outline"
-                    onClicked: siteMap.mapLayer = "map"
                 }
             }
 
@@ -584,15 +637,21 @@ OseTabPage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Ui.mapHeight
                 mapLayer: "sat"
-                showPin: true
+                showPin: false
+                lockLocation: true
                 interactionMode: "pan"
-                zoom: 18
+                zoom: 19
                 Component.onCompleted: {
                     const loc = Projects.currentProject.location || {}
                     setLocation(loc.lat || 43.6045, loc.lon || 1.444, true)
-                    zoom = 18
+                    zoom = 19
                 }
                 onRoofLineChanged: (lat1, lon1, lat2, lon2) => root.onRoofLine(lat1, lon1, lat2, lon2)
+                onRoofLineCommitted: {
+                    root.onRoofLine(lat1, lon1, lat2, lon2)
+                    root.applyRoofAzimuthAuto()
+                    siteMap.interactionMode = "pan"
+                }
             }
 
             GridLayout {
@@ -601,7 +660,7 @@ OseTabPage {
                 columnSpacing: 12
                 rowSpacing: 8
                 visible: root.hasRoofLine
-                Label { text: "Azimut calculé (0=Sud)"; color: Theme.textDim }
+                Label { text: "Azimut appliqué (0=Sud)"; color: Theme.textDim }
                 Label {
                     text: (Math.round(root.roofAzimuth * 10) / 10) + " °"
                     font.weight: Font.DemiBold
@@ -614,28 +673,13 @@ OseTabPage {
                           : (Math.round(root.roofLineLenM * 100) / 100 + " m")
                     color: Theme.text
                 }
-                Label { text: "Inclinaison panneaux"; color: Theme.textDim }
+                Label { text: "Inclinaison panneaux (manuelle)"; color: Theme.textDim }
                 OseInputUnit {
                     id: panelTiltField
                     text: "30"
                     unit: "°"
                     Layout.fillWidth: true
-                }
-            }
-
-            RowLayout {
-                visible: root.hasRoofLine
-                Layout.fillWidth: true
-                OseBtn {
-                    text: "Appliquer tilt + azimut au projet"
-                    onClicked: root.applyRoofOrientation()
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: Theme.fontSizeCaption
-                    color: Theme.textDim
-                    text: "Met à jour Dim. / Hors réseau / Implantation / Devis."
+                    onEditingFinished: root.applyRoofTilt()
                 }
             }
 
@@ -645,8 +689,9 @@ OseTabPage {
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeCaption
                 color: Theme.textDim
-                text: "Astuce : zoomez sur le bâtiment en Satellite, activez « Tracer la ligne », "
-                      + "puis tirez du haut de pente vers le bas (direction où regardent les panneaux)."
+                text: "Zoomez au besoin, puis « Tracer » : tirez du faîtage vers l’égout "
+                      + "(sens de la pente). L’azimut est appliqué automatiquement ; "
+                      + "l’inclinaison se saisit manuellement."
             }
 
             Connections {
@@ -712,13 +757,13 @@ OseTabPage {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
                 color: Theme.textDim
-                text: "Boussole device / photo terrain : pas encore branchés en natif — offset manuel pour l’instant."
+                text: "Mode photo + boussole : viseur, mire et points en direct. L’ombrage se calcule seulement après Stop photo."
             }
         }
 
         OseCard {
             title: "Diagramme solaire"
-            hint: "Horizon (vert) · trajectoires soleil été / équinoxe / hiver. Cliquez pour ajouter, glissez un point."
+            hint: "Horizon (vert) · trajectoires soleil été / équinoxe / hiver. Cliquez pour ajouter, glissez un point. Ou mode photo (cap + pitch)."
 
             Item {
                 id: sunHost
@@ -950,6 +995,9 @@ OseTabPage {
                 Connections {
                     target: root
                     function onPointsChanged() {
+                        // Pendant le viseur : ne pas repeindre le diagramme (freeze 1–2 s)
+                        if (root.photoMode)
+                            return
                         if (sunHost.dragIndex < 0)
                             sunHost.repaintAll()
                         else
@@ -1401,5 +1449,74 @@ OseTabPage {
                 text: "Le masque 30 min alimente Analyse ; les pertes mensuelles sont reprises dans Dimensionnement / Hors réseau."
             }
         }
+    }
+
+    Popup {
+        id: photoPopup
+        parent: Overlay.overlay
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        width: parent ? parent.width : 400
+        height: parent ? parent.height : 700
+        padding: 0
+        background: Rectangle { color: "#000" }
+        onOpened: photoCam.start()
+        onClosed: {
+            photoCam.active = false
+            DeviceAttitude.active = false
+            // Sortie viseur : ne JAMAIS calculer/sauvegarder de façon synchrone (ANR)
+            if (root.photoMode) {
+                Qt.callLater(function () {
+                    root.finishPhotoSession()
+                })
+            }
+        }
+
+        SitePhotoCamera {
+            id: photoCam
+            anchors.fill: parent
+            points: root.points
+            compassOffset: Number(compass.text) || 0
+            onSessionFinished: function (newPoints) {
+                // Fusion unique hors viseur — un seul persist/compute
+                if (!newPoints || !newPoints.length)
+                    return
+                let pts = root.points.slice()
+                for (let i = 0; i < newPoints.length; ++i) {
+                    const p = newPoints[i]
+                    pts.push({
+                        az: Number(p.az) || 0,
+                        elev: Number(p.elev) || 0,
+                        source: "photo",
+                        id: root.nextPointId++
+                    })
+                }
+                pts.sort(function (a, b) { return a.az - b.az })
+                root.points = pts
+            }
+            onStopRequested: {
+                // photoMode reste true → finishPhotoSession après fermeture
+                photoPopup.close()
+            }
+        }
+    }
+
+    function finishPhotoSession() {
+        // photoMode encore true → bloque loadFromProject pendant le patch
+        root.suppressProjectReload = true
+        let pts = root.points.slice()
+        pts.sort(function (a, b) { return a.az - b.az })
+        root.points = pts
+        root.persistSiteInputs()
+        root.suppressProjectReload = false
+        root.photoMode = false
+        root.startShadeComputeAsync()
+    }
+
+    function startPhotoMode() {
+        root.photoMode = true
+        photoPopup.open()
+        AppController.toast("Mode photo : visez, placez les points — l’ombrage se calcule à l’arrêt.", 4500)
     }
 }

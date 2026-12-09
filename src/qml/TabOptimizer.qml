@@ -13,37 +13,130 @@ OseTabPage {
     property var heat: []
     property var best: ({})
     property bool computed: false
+    property bool calculating: false
+    property int requestId: 0
+    property string inputSignature: ""
+    property string requestProjectId: ""
+    property bool stale: false
+    property bool requestHasShade: false
 
     readonly property var form: Projects.currentProject.formState || ({})
     readonly property real currentTilt: form.tilt !== undefined ? Number(form.tilt) : 30
     readonly property real currentAz: form.azimuth !== undefined ? Number(form.azimuth) : 0
 
+    function inputs() {
+        const project = Projects.currentProject
+        const weather = project.weatherData || []
+        const loc = project.location || {}
+        const site = project.siteSurvey || {}
+        const months = []
+        for (let i = 0; i < Math.min(weather.length, 12); ++i) {
+            const m = weather[i] || {}
+            months.push({ GHI: m.GHI, DHI: m.DHI })
+        }
+        const rawRows = site.halfHourlyKeep || []
+        const rows = []
+        for (let i = 0; i < Math.min(rawRows.length, 12); ++i) {
+            const row = rawRows[i] || []
+            rows.push(row.slice ? row.slice(0, 48) : [])
+        }
+        const losses = site.monthlyLoss || []
+        return {
+            lat: typeof loc.lat === "number" ? loc.lat : NaN,
+            weatherLength: weather.length,
+            weather: months,
+            shade: { monthlyLoss: losses.slice ? losses.slice(0, 12) : [],
+                     annualLossPct: Number(site.annualLossPct) || 0,
+                     halfHourlyKeep: rows }
+        }
+    }
+
+    function clearResult() {
+        heat = []
+        best = {}
+        computed = false
+        heatCanvas.requestPaint()
+    }
+
     function run() {
-        const weather = Projects.currentProject.weatherData || []
-        if (weather.length < 12) {
-            AppController.toast("Chargez une météo complète dans Lieu", 3500)
+        if (calculating)
+            return
+        const data = inputs()
+        if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) {
+            AppController.toast("Renseignez la latitude dans Lieu", 3500)
+            return
+        }
+        if (data.weatherLength !== 12) {
+            clearResult()
+            AppController.toast("Chargez une météo contenant exactement 12 mois dans Lieu", 3500)
             AppController.currentTab = "location"
             return
         }
-        const loc = Projects.currentProject.location || {}
-        heat = SolarMath.tiltAzimuthHeatmap(loc.lat || 43.6, weather)
-        let b = null
-        for (let i = 0; i < heat.length; ++i) {
-            const e = Number(heat[i].value !== undefined ? heat[i].value : heat[i].E) || 0
-            if (!b || e > (Number(b.value !== undefined ? b.value : b.E) || 0))
-                b = heat[i]
+        clearResult()
+        requestProjectId = Projects.currentId
+        inputSignature = JSON.stringify(data)
+        stale = false
+        requestHasShade = data.shade.halfHourlyKeep.length >= 12
+                          || data.shade.monthlyLoss.length > 0
+                          || data.shade.annualLossPct > 0
+        calculating = true
+        requestId = SolarMath.heatmapAsync(data.lat, data.weather, data.shade)
+    }
+
+    Connections {
+        target: Projects
+        function onCurrentChanged() {
+            if ((root.calculating || root.computed)
+                    && (Projects.currentId !== root.requestProjectId
+                        || JSON.stringify(root.inputs()) !== root.inputSignature)) {
+                root.stale = true
+                root.clearResult()
+            }
         }
-        best = b || {}
-        computed = heat.length > 0
-        heatCanvas.requestPaint()
-        if (computed)
-            AppController.autoSave("Optimisation tilt/azimut — meilleur "
-                                   + (best.tilt || "?") + "° / "
-                                   + (best.az !== undefined ? best.az : best.azimuth) + "°")
+    }
+
+    Connections {
+        target: SolarMath
+        function onHeatmapReady(id, result) {
+            if (id !== root.requestId || !root.calculating)
+                return
+            try {
+                if (root.stale || Projects.currentId !== root.requestProjectId
+                        || JSON.stringify(root.inputs()) !== root.inputSignature) {
+                    AppController.toast("Optimisation ignorée : les données du projet ont changé.", 3500)
+                    return
+                }
+                if (!result.ok) {
+                    AppController.toast(result.error || "Échec de l’optimisation.", 4000)
+                    return
+                }
+                root.heat = result.heat || []
+                let b = null
+                for (let i = 0; i < root.heat.length; ++i) {
+                    const e = Number(root.heat[i].value !== undefined ? root.heat[i].value : root.heat[i].E) || 0
+                    if (!b || e > (Number(b.value !== undefined ? b.value : b.E) || 0))
+                        b = root.heat[i]
+                }
+                root.best = b || {}
+                root.computed = root.heat.length > 0
+                heatCanvas.requestPaint()
+                if (root.computed)
+                    AppController.autoSave("Optimisation tilt/azimut"
+                                           + (root.requestHasShade ? " (+ ombrage site)" : "")
+                                           + " — meilleur "
+                                           + (root.best.tilt !== undefined ? root.best.tilt : "?") + "° / "
+                                           + (root.best.az !== undefined ? root.best.az : root.best.azimuth) + "°")
+            } finally {
+                root.calculating = false
+            }
+        }
     }
 
     function applyBest() {
-        if (best.tilt === undefined && best.az === undefined && best.azimuth === undefined)
+        if (!computed || stale || calculating
+                || Projects.currentId !== requestProjectId
+                || JSON.stringify(inputs()) !== inputSignature
+                || (best.tilt === undefined && best.az === undefined && best.azimuth === undefined))
             return
         const form = Projects.currentProject.formState || {}
         const az = best.az !== undefined ? best.az : best.azimuth
@@ -64,11 +157,34 @@ OseTabPage {
         OseStep {
             step: 1
             title: "Calcul"
-            hint: "Grille tilt 0–90° × azimut −90° (Est) à +90° (Ouest), Sud = 0°."
+            hint: "Grille tilt 0–90° × azimut −90° (Est) à +90° (Ouest), Sud = 0°. Le masque d’ombrage site (diagramme) est appliqué s’il est calculé."
             OseAlert {
                 visible: !(Projects.currentProject.weatherData || []).length
                 kind: "warning"
                 text: "Météo manquante — chargez Open-Meteo ou PVGIS dans Lieu."
+            }
+            OseAlert {
+                visible: {
+                    const s = Projects.currentProject.siteSurvey || {}
+                    const has = (s.halfHourlyKeep && s.halfHourlyKeep.length >= 12)
+                                || (s.monthlyLoss && s.monthlyLoss.length)
+                                || Number(s.annualLossPct) > 0
+                    return !has
+                }
+                kind: "warning"
+                text: "Pas d’ombrage site — l’optimum ignore le diagramme. Calculez l’ombrage dans Site d’abord."
+            }
+            OseAlert {
+                visible: {
+                    const s = Projects.currentProject.siteSurvey || {}
+                    return !!(s.halfHourlyKeep && s.halfHourlyKeep.length >= 12)
+                           || !!(s.monthlyLoss && s.monthlyLoss.length)
+                           || Number(s.annualLossPct) > 0
+                }
+                kind: "info"
+                text: "Ombrage site pris en compte ("
+                      + ((Projects.currentProject.siteSurvey || {}).annualLossPct || 0)
+                      + " % perte beam)."
             }
             Label {
                 Layout.fillWidth: true
@@ -81,13 +197,15 @@ OseTabPage {
             RowLayout {
                 Layout.fillWidth: true
                 OseBtn {
-                    text: computed ? "Recalculer" : "Calculer l’optimum"
+                    text: calculating ? "Calcul en cours…" : (computed ? "Recalculer" : "Calculer l’optimum")
+                    enabled: !calculating
                     onClicked: root.run()
                 }
                 OseBtn {
                     text: "Appliquer au projet"
                     kind: "outline"
                     visible: computed && best.tilt !== undefined
+                    enabled: !calculating && !stale
                     onClicked: root.applyBest()
                 }
             }
@@ -228,13 +346,13 @@ OseTabPage {
         OseAlert {
             visible: computed
             kind: "info"
-            text: "Appliquer met à jour tilt / azimut du projet (Dim., Hors réseau, Implantation, Devis)."
+            text: "Appliquer met à jour tilt / azimut du projet (Dim., Hors réseau, Implantation, Rapport)."
         }
     }
 
     Component.onCompleted: {
         // Auto-run if weather ready
-        if ((Projects.currentProject.weatherData || []).length >= 12)
+        if ((Projects.currentProject.weatherData || []).length === 12)
             Qt.callLater(root.run)
     }
 }

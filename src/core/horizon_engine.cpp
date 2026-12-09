@@ -5,6 +5,8 @@
 #include "year_pv.h"
 
 #include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <array>
@@ -27,13 +29,35 @@ double keepAt(const std::array<std::array<double, kSlotsDay>, 12>& keep, int mon
 
 HorizonEngine::HorizonEngine(QObject* parent) : QObject(parent) {}
 
+int HorizonEngine::simulateAsync(const QVariantMap& params)
+{
+    const int requestId = ++m_nextRequestId;
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId]() {
+        const QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        emit simulationReady(requestId, result);
+    });
+    watcher->setFuture(QtConcurrent::run([params]() {
+        HorizonEngine worker;
+        return worker.simulate(params);
+    }));
+    return requestId;
+}
+
 QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
 {
+    if (const QVariantMap error = YearPv::batteryParametersError(params); !error.isEmpty())
+        return error;
+    if (const auto error = YearPv::loadParametersError(params); !error.isEmpty())
+        return error;
     const QString mode = params.value(QStringLiteral("energyMode")).toString();
     const QVariantMap hourly = params.value(QStringLiteral("hourlyWeatherData")).toMap();
-    if (mode == QLatin1String("study")
-        && hourly.value(QStringLiteral("ghi")).toList().size() >= 24 * 30)
+    if (mode == QLatin1String("study") && !hourly.isEmpty()) {
+        if (!YearPv::hasCompleteHourlyYear(hourly))
+            return YearPv::incompleteHourlyYearError();
         return YearPv::simulateHorizonStudy(params);
+    }
 
     QElapsedTimer timer;
     timer.start();
@@ -42,7 +66,6 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
     const double Ppeak0 = params.value(QStringLiteral("Ppeak"), 3).toDouble();
     const double tilt = params.value(QStringLiteral("tilt"), 30).toDouble();
     const double azimuth = params.value(QStringLiteral("azimuth"), 0).toDouble();
-    const double losses = params.value(QStringLiteral("losses"), 14).toDouble();
     const double dailyKwh = params.value(QStringLiteral("dailyKwh"), 12).toDouble();
     const double dayShare = params.value(QStringLiteral("dayShare"), 0.55).toDouble();
     const double battKwh = params.value(QStringLiteral("battKwh"), 0).toDouble();
@@ -51,7 +74,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
     const int stepMin = params.value(QStringLiteral("stepMin"), 30).toInt();
     const double degr = params.value(QStringLiteral("panelDegradation"), kPanelDegradation).toDouble();
     const double eta = params.value(QStringLiteral("etaBatt"), 0.97).toDouble();
-    const double lossF = std::max(0.5, 1.0 - losses / 100.0);
+    const double lossF = YearPv::effectiveLossFactor(params);
     const double usable0 = battKwh * (dod / 100.0);
 
     if (stepMin != 30) {
@@ -60,6 +83,8 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
     }
 
     const QVariantList weather = params.value(QStringLiteral("weatherData")).toList();
+    if (!SolarMath::hasCompleteMonthlyWeather(weather))
+        return SolarMath::incompleteMonthlyWeatherError();
     std::array<double, 12> ghi{}, dhi{}, tavg{};
     for (int m = 0; m < 12; ++m) {
         ghi[static_cast<size_t>(m)] = 100;
@@ -69,7 +94,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
             const QVariantMap w = weather[m].toMap();
             ghi[static_cast<size_t>(m)] = w.value(QStringLiteral("GHI"), 100).toDouble();
             dhi[static_cast<size_t>(m)] = w.value(QStringLiteral("DHI"), 40).toDouble();
-            tavg[static_cast<size_t>(m)] = w.value(QStringLiteral("T_avg"), 15).toDouble();
+            tavg[static_cast<size_t>(m)] = w.value(QStringLiteral("T_avg"), w.value(QStringLiteral("temp"), 15)).toDouble();
         }
     }
 
@@ -77,6 +102,12 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
     for (auto& row : keep)
         row.fill(1.0);
     const QVariantList keepIn = params.value(QStringLiteral("halfHourlyKeep")).toList();
+    const QVariantList monthlyLoss = params.value(QStringLiteral("monthlyLoss")).toList();
+    const double annualLossPct = params.value(QStringLiteral("annualLossPct"), 0).toDouble();
+    if (keepIn.isEmpty()) {
+        for (int m = 0; m < 12; ++m)
+            keep[static_cast<size_t>(m)].fill(YearPv::monthlyShadeKeep(monthlyLoss, m, annualLossPct));
+    }
     for (int m = 0; m < 12 && m < keepIn.size(); ++m) {
         const QVariantList row = keepIn[m].toList();
         for (int s = 0; s < kSlotsDay && s < row.size(); ++s)
@@ -84,22 +115,14 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
                 std::clamp(row[s].toDouble(), 0.0, 1.0);
     }
 
-    // Profil charge 48 × 30 min (jour type)
-    std::array<double, kSlotsDay> loadSlot{};
+    // Profil charge par mois : lever/coucher au jour médian du mois
+    std::array<std::array<double, kSlotsDay>, 12> loadMonth{};
     {
-        const double weights[24] = {
-            0.02, 0.015, 0.012, 0.012, 0.015, 0.025, 0.045, 0.06,
-            0.05, 0.04,  0.035, 0.035, 0.04,  0.04,  0.035, 0.035,
-            0.04, 0.055, 0.07,  0.075, 0.065, 0.05,  0.035, 0.025};
-        double sumW = 0;
-        for (double w : weights)
-            sumW += w;
-        for (int h = 0; h < 24; ++h) {
-            const bool day = h >= 7 && h < 22;
-            const double adj = day ? (dayShare / 0.55) : ((1.0 - dayShare) / 0.45);
-            const double hourKwh = dailyKwh * (weights[h] / sumW) * adj;
-            loadSlot[static_cast<size_t>(h * 2)] = hourKwh * 0.5;
-            loadSlot[static_cast<size_t>(h * 2 + 1)] = hourKwh * 0.5;
+        const double share = std::clamp(dayShare, 0.0, 1.0);
+        for (int m = 0; m < 12; ++m) {
+            SolarMath::fillDayNightLoadSlots48(loadMonth[static_cast<size_t>(m)].data(),
+                                               dailyKwh, share, lat,
+                                               SolarMath::midMonthDay(m + 1), 0.0);
         }
     }
 
@@ -114,7 +137,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
             const double irr = SolarMath::hourlyIrradiance(lat, month, h, GHI, DHI, tilt, azimuth);
             const double Tcell = T + 25.0 * irr / 800.0;
             const double PRtemp = 1.0 - 0.0045 * std::max(0.0, Tcell - 25.0);
-            const double eHour = (irr / 1000.0) * lossF * std::min(1.0, PRtemp); // kWh @ 1 kWc
+            const double eHour = (irr / 1000.0) * lossF * std::clamp(PRtemp, 0.0, 1.0); // kWh @ 1 kWc
             for (int half = 0; half < 2; ++half) {
                 const int s = h * 2 + half;
                 const double k = keepAt(keep, m, s);
@@ -123,7 +146,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
         }
     }
 
-    double soc = usable0 * 0.5;
+    double soc = 0; // Pas de réserve solaire sans production préalable.
     double pvTot = 0, loadTot = 0, acTot = 0, surplusTot = 0, gridTot = 0;
     double deficitDays = 0;
     qint64 steps = 0;
@@ -143,7 +166,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
                 double dayGrid = 0;
                 for (int s = 0; s < kSlotsDay; ++s) {
                     const double pv = pvUnit[static_cast<size_t>(m)][static_cast<size_t>(s)] * pScale;
-                    const double load = loadSlot[static_cast<size_t>(s)];
+                    const double load = loadMonth[static_cast<size_t>(m)][static_cast<size_t>(s)];
                     ++steps;
 
                     yPv += pv;
@@ -165,7 +188,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
                         yAc += load;
                         const double charge = std::min(balance * eta, usable0 - soc);
                         soc += charge;
-                        ySurplus += balance - charge / std::max(1e-9, eta);
+                        ySurplus += balance - (eta > 0 ? charge / eta : 0);
                     } else {
                         yAc += pv;
                         const double needed = -balance;
@@ -224,7 +247,7 @@ QVariantMap HorizonEngine::simulate(const QVariantMap& params) const
             {QStringLiteral("avgDeficitDaysPerYear"),
              std::round((deficitDays / years) * 10) / 10},
             {QStringLiteral("finalSoc"), std::round(soc * 100) / 100},
-            {QStringLiteral("shadeApplied"), !keepIn.isEmpty()},
+            {QStringLiteral("shadeApplied"), !keepIn.isEmpty() || !monthlyLoss.isEmpty() || annualLossPct > 0},
             {QStringLiteral("yearSeries"), yearRows}};
 }
 

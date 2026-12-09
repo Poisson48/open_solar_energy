@@ -9,6 +9,8 @@ Item {
     signal requestNewProject()
     signal requestJoin()
     signal requestMateriel()
+    signal requestSyncSend()
+    signal requestSyncReceive()
 
     property string filter: ""
     property string pendingDeleteId: ""
@@ -56,7 +58,7 @@ Item {
             Layout.maximumWidth: 1100
             wrapMode: Text.WordWrap
             color: Theme.textDim
-            text: "Dimensionnement photovoltaïque 100 % local — projets, météo, ombrage, devis."
+            text: "Dimensionnement photovoltaïque 100 % local — projets, météo, ombrage, rapport d’étude."
         }
 
         Flow {
@@ -67,32 +69,43 @@ Item {
             OseBtn { text: "Rejoindre"; kind: "outline"; onClicked: root.requestJoin() }
             OseBtn { text: "Matériel"; kind: "flat"; onClicked: root.requestMateriel() }
             OseBtn {
-                text: "Importer JSON…"
+                text: AppController.importJsonBusy ? "Import JSON en cours…" : "Importer JSON…"
+                enabled: !AppController.importJsonBusy
                 kind: "outline"
                 onClicked: {
                     const path = AppController.openFileDialog("Projet (*.json);;Tous (*.*)")
-                    if (!path) return
-                    const json = AppController.readTextFile(path)
-                    if (!json || !Projects.importProjectJson(json))
-                        AppController.toast("Import échoué", 3500)
-                    else
-                        AppController.toast("Projet importé")
+                    if (path && !AppController.importProjectJsonFile(path))
+                        AppController.toast("Import JSON indisponible", 3500)
                 }
             }
             OseBtn {
-                text: "Exporter tout"
+                text: AppController.exportJsonBusy ? "Export JSON en cours…" : "Exporter tout"
+                enabled: !AppController.exportJsonBusy
                 kind: "outline"
-                onClicked: {
-                    if (AppController.saveTextFile("ose-projets.json", Projects.exportAllJson()))
-                        AppController.toast("Export JSON OK")
-                }
+                onClicked: AppController.exportProjectsJson(true)
             }
             OseBtn {
-                text: "Exporter ZIP"
+                text: AppController.exportZipBusy ? "Export ZIP en cours…" : "Exporter ZIP"
+                enabled: !AppController.exportZipBusy
                 kind: "flat"
                 onClicked: AppController.exportProjectsZip()
             }
-            OseBtn { text: "Mises à jour"; kind: "flat"; onClicked: Updater.check() }
+            OseBtn {
+                text: AppController.isPhoneDevice ? "Envoyer → PC" : "Envoyer → téléphone"
+                kind: "outline"
+                onClicked: root.requestSyncSend()
+            }
+            OseBtn {
+                text: AppController.isPhoneDevice ? "Récupérer ← PC" : "Récupérer ← téléphone"
+                kind: "outline"
+                onClicked: root.requestSyncReceive()
+            }
+            OseBtn {
+                text: "Mises à jour"
+                kind: "flat"
+                // check + téléchargement + install (APK / AppImage) si une version plus récente existe
+                onClicked: Updater.startUpdate()
+            }
         }
 
         TextField {

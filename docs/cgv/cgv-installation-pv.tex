@@ -1,0 +1,890 @@
+% ===========================================================================
+%  CONDITIONS GÉNÉRALES DE VENTE — VENTE ET POSE D'UNE INSTALLATION
+%  PHOTOVOLTAÏQUE (particuliers / professionnels)
+%
+%  Modèle à faire valider par un conseil juridique avant utilisation.
+%  Compilation : docs/latex/build.sh docs/cgv/cgv-installation-pv.tex
+% ===========================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{ose-report}
+
+% --- entreprise : champs à compléter --------------------------------------
+\newcommand{\CgvVendor}{[RAISON SOCIALE À COMPLÉTER]\xspace}
+\newcommand{\CgvForm}{[FORME JURIDIQUE — SAS / SARL / EI]\xspace}
+\newcommand{\CgvSiret}{[SIRET À COMPLÉTER]\xspace}
+\newcommand{\CgvRcs}{[RCS / RNE À COMPLÉTER]\xspace}
+\newcommand{\CgvTva}{[N\textsuperscript{o} TVA INTRACOM. À COMPLÉTER]\xspace}
+\newcommand{\CgvAddress}{[ADRESSE DU SIÈGE À COMPLÉTER]\xspace}
+\newcommand{\CgvPhone}{[TÉLÉPHONE À COMPLÉTER]\xspace}
+\newcommand{\CgvEmail}{[E-MAIL À COMPLÉTER]\xspace}
+\newcommand{\CgvWeb}{[SITE INTERNET À COMPLÉTER]\xspace}
+\newcommand{\CgvCapital}{[CAPITAL SOCIAL À COMPLÉTER]\xspace}
+\newcommand{\CgvRge}{[QUALIFICATION RGE N\textsuperscript{o} … À COMPLÉTER]\xspace}
+\newcommand{\CgvInsurer}{[ASSUREUR À COMPLÉTER]\xspace}
+\newcommand{\CgvPolicy}{[N\textsuperscript{o} DE POLICE DÉCENNALE À COMPLÉTER]\xspace}
+\newcommand{\CgvMediator}{[MÉDIATEUR DE LA CONSOMMATION À COMPLÉTER]\xspace}
+\newcommand{\CgvMediatorUrl}{[SITE DU MÉDIATEUR À COMPLÉTER]\xspace}
+\newcommand{\CgvVersion}{1.0\xspace}
+\newcommand{\CgvDate}{8 décembre 2026\xspace}
+
+\renewcommand{\OseDocTitle}{Conditions générales de vente}
+\renewcommand{\OseDocSubject}{Vente et installation d'une centrale photovoltaïque}
+\renewcommand{\OseDocHeader}{Conditions générales de vente — \CgvVersion}
+\renewcommand{\OseDocFooter}{\CgvVendor — CGV version \CgvVersion}
+\renewcommand{\OseDocRef}{CGV-\CgvVersion}
+\renewcommand{\OseConfidential}{}
+\hypersetup{pdftitle={Conditions générales de vente — installation photovoltaïque},
+  pdfauthor={\CgvVendor}, pdfsubject={CGV vente et pose photovoltaïque}}
+
+% numérotation des articles
+\renewcommand{\thesection}{Article~\arabic{section}}
+\titleformat{\section}[block]
+  {\sffamily\large\bfseries\color{oseGreen}}
+  {\thesection\ \textemdash}{0.4em}{}%
+  [{\vspace{-0.45em}\color{oseGreen!35}\rule{\linewidth}{0.6pt}}]
+\titlespacing*{\section}{0pt}{1.3em plus .2em minus .1em}{0.7em}
+\setcounter{tocdepth}{1}
+
+\begin{document}
+
+% ===========================================================================
+% PAGE DE TITRE
+% ===========================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[oseGreen] (current page.north west) rectangle
+    ([yshift=-7.2cm]current page.north east);
+  \fill[oseAmber] ([yshift=-7.2cm]current page.north west) rectangle
+    ([yshift=-7.5cm]current page.north east);
+  \begin{scope}[shift={([xshift=2.05cm,yshift=-1.9cm]current page.north west)}]
+    \fill[oseAmber] (0,0) circle (0.55);
+    \foreach \a in {0,45,...,315} {
+      \draw[white, line width=1.1pt] (\a:0.75) -- (\a:1.02);
+    }
+    \fill[white] (-1.45,-0.28) rectangle (0.45,0.42);
+    \foreach \x in {-1.28,-0.88,-0.48,0.12} {
+      \draw[oseGreen, line width=0.5pt] (\x,-0.28) -- (\x,0.42);
+    }
+    \foreach \y in {-0.08,0.12} {
+      \draw[oseGreen, line width=0.5pt] (-1.45,\y) -- (0.45,\y);
+    }
+  \end{scope}
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\bfseries\fontsize{26}{30}\selectfont,
+        text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-3.05cm]current page.north west)
+    {Conditions générales\\[1pt] de vente};
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\large, text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-5.35cm]current page.north west)
+    {Vente et installation d'une centrale photovoltaïque};
+  \node[anchor=north west, text=white, align=left,
+        font=\sffamily\bfseries, text width=12.6cm]
+    at ([xshift=2.05cm,yshift=-5.9cm]current page.north west)
+    {Version \CgvVersion\ \textperiodcentered\ \CgvDate};
+\end{tikzpicture}
+
+\vspace*{8.9cm}
+{\sffamily\footnotesize\color{oseMuted}ENTREPRISE}\\[4pt]
+{\sffamily\Large\bfseries\color{oseText}\CgvVendor}\\[2pt]
+{\small\color{oseMuted}\CgvForm\ \textperiodcentered\ capital \CgvCapital}\\[1pt]
+{\small\color{oseMuted}\CgvAddress}\\[1pt]
+{\small\color{oseMuted}SIRET \CgvSiret\ \textperiodcentered\ \CgvRcs\ \textperiodcentered\ TVA \CgvTva}\\[1pt]
+{\small\color{oseMuted}\CgvPhone\ \textperiodcentered\ \CgvEmail\ \textperiodcentered\ \CgvWeb}
+
+\vspace{0.7cm}
+\begin{osewarn}[À lire avant utilisation]
+\small
+Ce document est un \textbf{modèle de conditions générales de vente (CGV)}.
+Il doit être adapté à l'organisation réelle de l'entreprise (identité, assurances,
+médiateur, pratiques commerciales) et \textbf{validé par un conseil juridique}
+avant d'être remis à des clients ou reproduit sur des devis, contrats et
+documents commerciaux. Les références légales citées sont celles applicables à
+la date de rédaction ; elles doivent être vérifiées à la date d'utilisation.
+\end{osewarn}
+
+\vfill
+{\sffamily\scriptsize\color{oseMuted}
+  Document remis au client avant la signature du devis, conformément aux
+  obligations d'information précontractuelle. Il fait partie intégrante du
+  contrat conclu avec \CgvVendor.\par}
+\end{titlepage}
+
+% ===========================================================================
+% CONDITIONS ESSENTIELLES (à joindre au devis)
+% ===========================================================================
+\section*{Conditions de vente essentielles}
+\addcontentsline{toc}{section}{Conditions de vente essentielles}
+\markboth{Conditions essentielles}{Conditions essentielles}
+
+Les présentes conditions générales de vente (ci-après « CGV ») s'appliquent à
+toute vente et pose d'une installation photovoltaïque conclue entre
+\CgvVendor (ci-après « le Vendeur ») et un client (ci-après « le Client »).
+Elles sont remises au Client avant la signature du devis et annexées au contrat.
+En cas de contradiction, le devis signé prévaut sur les CGV pour les éléments
+qu'il précise expressément (prix, puissance, équipements, planning).
+
+\begin{osebox}[L'essentiel en dix points]
+\small
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.5em]
+  \item \textbf{Devis} : valable 30 jours à compter de sa date, sauf mention
+        contraire plus longue. Le contrat est formé par la signature du devis
+        portant la mention « bon pour accord », complétée le cas échéant par le
+        versement de l'acompte prévu.
+  \item \textbf{Rétractation} : pour tout contrat conclu hors établissement ou à
+        distance, le Client dispose de 14 jours à compter de la signature pour se
+        rétracter, sans motif ni pénalité (formulaire joint en annexe 1).
+  \item \textbf{Prix} : prix exprimés en euros HT sur le devis, TVA en sus. TVA
+        à 10~\% pour les travaux de rénovation énergétique éligibles (logement
+        achevé depuis plus de deux ans, attestation du Client), 20~\% dans les
+        autres cas.
+  \item \textbf{Paiement} : acompte à la commande (sauf mention contraire 30~\%
+        du prix TTC), puis échéancier défini au devis. Tout retard entraîne des
+        pénalités et intérêts de retard.
+  \item \textbf{Délais} : délais de réalisation indicatifs, dépendant de la visite
+        technique, des autorisations administratives et du raccordement au réseau.
+  \item \textbf{Raccordement} : les démarches de déclaration préalable et de
+        raccordement (Enedis, Consuel) sont accomplies ou accompagnées par le
+        Vendeur dans les conditions prévues au devis.
+  \item \textbf{Garanties} : garantie de parfait achèvement (1 an), garantie
+        biennale de bon fonctionnement (2 ans), garantie décennale (10 ans),
+        garanties constructeur des équipements (modules, onduleur, batterie).
+  \item \textbf{Production} : les productions annoncées sont des estimations
+        fondées sur les données météo et les hypothèses de l'étude ; elles ne
+        constituent pas une garantie de production, sauf contrat de garantie
+        spécifique conclu entre les parties.
+  \item \textbf{Assurance} : le Vendeur justifie d'une assurance de responsabilité
+        civile professionnelle et d'une assurance décennale couvrant les travaux
+        réalisés.
+  \item \textbf{Litiges} : recours préalable obligatoire au médiateur de la
+        consommation compétent, puis, à défaut d'accord, juridictions françaises.
+\end{enumerate}
+\end{osebox}
+
+{\oseNote{Le texte intégral des CGV figure aux articles 1 à 21 et dans les
+annexes. Le Client reconnaît en avoir reçu un exemplaire avant la signature du
+devis.}}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ===========================================================================
+\section{Objet et champ d'application}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{1.\arabic*.}, leftmargin=2.4em]
+  \item Les présentes CGV régissent la vente et l'installation, par le Vendeur
+        au profit du Client, d'une centrale photovoltaïque comprenant notamment
+        des modules, un ou plusieurs onduleurs, les structures de fixation, le
+        câblage, les protections électriques, le cas échéant un dispositif de
+        stockage, ainsi que les prestations de pose, de raccordement et de mise
+        en service décrites au devis.
+  \item Elles s'appliquent aux ventes conclues avec des consommateurs au sens du
+        Code de la consommation ainsi qu'aux ventes conclues avec des
+        professionnels, sous réserve, pour ces derniers, des dispositions
+        impératives applicables et des adaptations prévues au devis.
+  \item Toute commande implique l'acceptation sans réserve des présentes CGV et
+        du devis signé. Les conditions générales d'achat du Client, y compris
+        celles figurant sur ses bons de commande, ne sont opposables au Vendeur
+        que si elles ont été acceptées expressément et par écrit.
+  \item Les CGV applicables sont celles en vigueur à la date de signature du
+        devis. Le Vendeur peut les modifier pour les commandes futures ; ces
+        modifications sont sans effet sur les contrats déjà conclus.
+\end{enumerate}
+
+% ===========================================================================
+\section{Documents contractuels et hiérarchie}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{2.\arabic*.}, leftmargin=2.4em]
+  \item Le contrat est constitué, par ordre de priorité décroissante :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item des avenants éventuels signés par les deux parties ;
+          \item du devis signé et de ses annexes (dont le plan d'implantation et
+                la liste des équipements) ;
+          \item des présentes CGV et de leurs annexes ;
+          \item des documents d'information précontractuelle remis au Client.
+        \end{enumerate}
+  \item En cas de contradiction entre le devis et les CGV, le devis prévaut pour
+        les éléments qu'il précise expressément (prix, puissance crête, marques
+        et références des équipements, planning, modalités de paiement).
+  \item Le Client reconnaît avoir reçu, avant la signature, l'ensemble des
+        informations précontractuelles exigées par l'article L\,111-1 du Code de
+        la consommation, notamment les caractéristiques essentielles des biens et
+        services, leur prix, les modalités de paiement, les délais de livraison et
+        de réalisation, les garanties et les modalités de traitement des
+        réclamations.
+\end{enumerate}
+
+% ===========================================================================
+\section{Devis, commande et formation du contrat}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{3.\arabic*.}, leftmargin=2.4em]
+  \item Le devis est établi gratuitement après visite technique ou sur la base
+        des informations communiquées par le Client. Il mentionne la puissance
+        crête, les équipements, les prestations, le prix HT et TTC, la TVA
+        applicable, les aides éventuelles, le planning prévisionnel et les
+        conditions de paiement.
+  \item Le devis est valable \textbf{30 jours} à compter de sa date, sauf
+        indication d'une durée différente sur le devis. Passé ce délai, le
+        Vendeur peut en modifier les prix et conditions.
+  \item Le contrat est formé par :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item la signature du devis par le Client avec la mention manuscrite
+                « bon pour accord » ;
+          \item et, le cas échéant, le versement de l'acompte prévu au devis.
+        \end{enumerate}
+  \item La commande devient ferme et définitive à la réception par le Vendeur du
+        devis signé et de l'acompte. Le Vendeur confirme la commande par tout
+        moyen écrit (courriel ou courrier).
+  \item Toute modification de la commande demandée par le Client après signature
+        fait l'objet d'un avenant écrit signé par les deux parties, précisant les
+        incidences sur le prix, les délais et les équipements.
+  \item En cas d'indisponibilité d'un équipement, le Vendeur en informe le Client
+        sans délai et propose une solution équivalente en performance, ou
+        l'annulation de la commande et le remboursement des sommes versées, au
+        choix du Client.
+\end{enumerate}
+
+% ===========================================================================
+\section{Droit de rétractation}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{4.\arabic*.}, leftmargin=2.4em]
+  \item \textbf{Principe.} Lorsque le contrat est conclu hors établissement
+        (démarchage à domicile, signature au domicile du Client, foire ou salon)
+        ou à distance (téléphone, internet, courrier), le Client consommateur
+        dispose d'un délai de \textbf{quatorze (14) jours} pour exercer son droit
+        de rétractation, sans avoir à justifier de motif ni à payer de pénalité,
+        conformément aux articles L\,221-18 et suivants du Code de la
+        consommation.
+  \item \textbf{Point de départ.} Le délai court à compter du jour de la
+        conclusion du contrat, ou, lorsque le contrat porte sur plusieurs biens
+        livrés séparément, à compter de la réception du dernier bien. Pour les
+        contrats de prestation de services, il court à compter de la conclusion
+        du contrat.
+  \item \textbf{Exercice du droit.} Le Client exerce son droit de rétractation en
+        notifiant au Vendeur, avant l'expiration du délai, une déclaration
+        dénuée d'ambiguïté, par courrier postal, courriel ou au moyen du
+        formulaire détachable figurant en \textbf{annexe 1}. Le Client peut
+        également utiliser le formulaire type de rétractation disponible sur le
+        site du Vendeur. Le Vendeur accuse réception de la rétractation sans
+        délai.
+  \item \textbf{Effets.} En cas de rétractation, le Vendeur rembourse au Client
+        l'intégralité des sommes versées, sans retard excessif et au plus tard
+        quatorze (14) jours suivant la date à laquelle il est informé de la
+        rétractation, par le même moyen de paiement que celui utilisé lors de la
+        transaction, sauf accord exprès du Client pour un autre moyen.
+  \item \textbf{Exécution anticipée.} Si le Client demande expressément
+        l'exécution des travaux avant la fin du délai de rétractation, il en
+        supporte les conséquences conformément aux articles L\,221-25 et suivants
+        du Code de la consommation. En tout état de cause, aucune prestation
+        n'est réalisée avant l'expiration du délai de rétractation sans l'accord
+        écrit préalable du Client.
+  \item \textbf{Exceptions.} Le droit de rétractation ne s'applique pas
+        notamment aux contrats expressément exclus par l'article L\,221-2 du
+        Code de la consommation, ni aux prestations personnalisées réalisées à la
+        demande du Client. En cas de doute, le Vendeur informe le Client par
+        écrit de l'applicabilité du droit de rétractation avant signature.
+  \item Le Vendeur remet systématiquement au Client le formulaire de
+        rétractation en annexe du devis. L'absence de remise de ce formulaire
+        est sans effet sur la validité du contrat mais engage la responsabilité
+        du Vendeur dans les conditions prévues par la loi.
+\end{enumerate}
+
+% ===========================================================================
+\section{Prix et TVA}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{5.\arabic*.}, leftmargin=2.4em]
+  \item Les prix sont exprimés en euros hors taxes (HT) sur le devis. Le prix
+        total toutes taxes comprises (TTC) est indiqué sur le devis et sur la
+        facture.
+  \item \textbf{TVA applicable.} Les travaux d'installation photovoltaïque
+        peuvent bénéficier du taux réduit de TVA à 10~\% dans les conditions
+        prévues par l'article 279-0 bis du Code général des impôts : local
+        d'habitation achevé depuis plus de deux ans, travaux d'amélioration, de
+        transformation, d'entretien ou d'aménagement, hors équipements
+        mobiliers. Le Client fournit au Vendeur, avant la facturation, une
+        \textbf{attestation} conforme (annexe 2) certifiant que les conditions
+        sont remplies. À défaut, ou si les conditions ne sont pas réunies, la
+        TVA au taux de 20~\% s'applique.
+  \item Le Client est seul responsable de l'exactitude des informations
+        fournies pour l'application du taux réduit. Si l'administration fiscale
+        remet en cause ce taux en raison d'informations inexactes fournies par le
+        Client, la différence de TVA et les pénalités éventuelles sont à la
+        charge du Client.
+  \item \textbf{Révision.} Le prix est ferme pour la durée de validité du devis.
+        Après formation du contrat, il ne peut être révisé que dans les cas
+        prévus par la loi (notamment variation de la TVA, modification demandée
+        par le Client, sujétions techniques imprévues découvertes lors de la
+        visite technique ou du chantier) et après information écrite du Client et
+        accord de sa part.
+  \item \textbf{Frais annexes.} Les frais de déplacement, de branchement,
+        d'adaptation du tableau électrique, de reprise de couverture ou de
+        raccordement non prévus au devis font l'objet d'un devis complémentaire
+        ou d'un avenant accepté par le Client avant exécution.
+  \item Le Vendeur informe le Client de tout changement de prix ou de taux de
+        TVA avant l'émission de la facture.
+\end{enumerate}
+
+% ===========================================================================
+\section{Aides financières et subventions}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{6.\arabic*.}, leftmargin=2.4em]
+  \item Le Vendeur peut accompagner le Client dans l'obtention des aides
+        existantes : prime à l'autoconsommation, dispositifs de certificats
+        d'économies d'énergie (CEE), aides des collectivités, éco-prêt à taux
+        zéro, selon les conditions et plafonds en vigueur à la date de la demande.
+  \item Les aides sont versées par les organismes concernés, selon leurs propres
+        règles et délais. Leur montant et leur éligibilité sont indicatifs et
+        peuvent évoluer. Sauf engagement écrit spécifique du Vendeur, l'obtention
+        des aides n'est pas garantie ; le Client demeure responsable du dépôt et
+        de la complétude de son dossier.
+  \item Le Client s'engage à fournir des informations exactes et complètes sur sa
+        situation (résidence, ancienneté du logement, revenus, composition du
+        foyer, travaux antérieurs, autres aides perçues) et à signaler tout
+        changement de situation susceptible d'affecter ses droits.
+  \item Si une aide escomptée n'est pas obtenue ou est réduite, le prix restant
+        dû par le Client est ajusté en conséquence, le Vendeur en informe le
+        Client par écrit. L'absence d'aide ne constitue pas un motif de
+        résiliation du contrat, sauf disposition légale contraire ou accord
+        écrit des parties.
+  \item Les aides perçues indûment en raison d'informations inexactes fournies
+        par le Client doivent être restituées par celui-ci ; le Vendeur ne
+        saurait être tenu responsable des conséquences d'une déclaration
+        inexacte du Client.
+\end{enumerate}
+
+% ===========================================================================
+\section{Modalités de paiement}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{7.\arabic*.}, leftmargin=2.4em]
+  \item Sauf disposition contraire du devis, le paiement s'effectue selon
+        l'échéancier suivant :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item un acompte de 30~\% du prix TTC à la signature de la commande ;
+          \item un paiement intermédiaire de 40~\% au démarrage des travaux ou à
+                la livraison des équipements sur site ;
+          \item le solde de 30~\% à la réception des travaux, après signature du
+                procès-verbal de réception sans réserves majeures.
+        \end{enumerate}
+        Cet échéancier peut être adapté dans le devis, notamment pour les projets
+        bénéficiant d'aides ou d'un financement spécifique.
+  \item Les paiements sont effectués par virement bancaire, chèque ou tout autre
+        moyen convenu par écrit. Les sommes versées à titre d'acompte ne
+        produisent pas d'intérêts.
+  \item \textbf{Retard de paiement.} Toute somme non payée à l'échéance entraîne
+        de plein droit :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item l'application d'intérêts de retard au taux d'intérêt légal majoré,
+                calculés sur le montant restant dû à compter de la date
+                d'exigibilité ;
+          \item pour les clients professionnels, une indemnité forfaitaire pour
+                frais de recouvrement de 40~\texteuro{}, sans préjudice de
+                l'indemnisation des frais réels exposés ;
+          \item la suspension des prestations en cours et de la garantie
+                commerciale, après mise en demeure restée sans effet pendant
+                quinze (15) jours.
+        \end{enumerate}
+  \item \textbf{Réserve de propriété.} Les équipements restent la propriété du
+        Vendeur jusqu'au complet paiement du prix. Cette réserve ne fait pas
+        obstacle au transfert des risques au Client dans les conditions prévues à
+        l'article 16. Le Client s'abstient de tout acte de disposition sur les
+        équipements non intégralement payés et informe le Vendeur de toute
+        saisie ou revendication émanant d'un tiers.
+  \item \textbf{Financement.} Si le Client recourt à un financement bancaire, la
+        commande est conditionnée à l'obtention effective du financement. En cas
+        de refus, les sommes versées sont restituées au Client, déduction faite
+        des prestations déjà réalisées avec son accord.
+  \item Conformément à l'article L\,111-1 du Code de la consommation, le Client
+        est informé des modalités et des conséquences du paiement avant la
+        signature du devis.
+\end{enumerate}
+
+% ===========================================================================
+\section{Obligations du Vendeur}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{8.\arabic*.}, leftmargin=2.4em]
+  \item Le Vendeur s'engage à réaliser l'installation conformément au devis, aux
+        règles de l'art et aux normes en vigueur, notamment :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item la norme NF C\,15-100 (installations électriques basse tension) ;
+          \item le guide UTE C\,15-712-1 (installations photovoltaïques
+                raccordées au réseau) ;
+          \item les règles de pose et d'étanchéité applicables à la couverture
+                (DTU et avis techniques des fabricants) ;
+          \item les prescriptions des fabricants d'équipements ;
+          \item les règles de sécurité applicables au chantier.
+        \end{enumerate}
+  \item Le Vendeur dispose des qualifications professionnelles requises pour
+        l'installation et pour l'accès aux aides (notamment la qualification
+        RGE, dont le numéro est indiqué au devis et sur les factures, lorsque
+        l'opération y est soumise).
+  \item Le Vendeur souscrit et maintient une assurance de responsabilité civile
+        professionnelle et une assurance décennale couvrant les travaux réalisés,
+        conformément aux articles L\,241-1 et suivants du Code des assurances. Il
+        remet au Client, sur demande, une attestation d'assurance en cours de
+        validité.
+  \item Le Vendeur informe le Client des démarches administratives nécessaires,
+        l'accompagne dans leur réalisation dans les conditions prévues au devis,
+        et lui remet à l'issue du chantier les attestations, fiches techniques et
+        notices d'entretien des équipements installés.
+  \item Le Vendeur assure la gestion des déchets générés par le chantier
+        (emballages, chutes de câbles, équipements remplacés) conformément à la
+        réglementation, ainsi que la reprise ou l'orientation des équipements
+        photovoltaïques en fin de vie vers les filières de recyclage adaptées.
+  \item Le Vendeur met en œuvre les moyens nécessaires pour respecter le planning
+        prévisionnel et informe sans délai le Client de toute difficulté
+        susceptible d'en modifier le déroulement.
+\end{enumerate}
+
+% ===========================================================================
+\section{Obligations du Client}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{9.\arabic*.}, leftmargin=2.4em]
+  \item Le Client fournit au Vendeur toutes les informations et pièces
+        nécessaires à l'étude et à la réalisation du projet : identité,
+        justificatif de propriété ou autorisation du propriétaire, factures
+        d'électricité, plans ou diagnostics disponibles, informations sur la
+        toiture, servitudes et contraintes éventuelles.
+  \item Le Client garantit être propriétaire du bien ou disposer des
+        autorisations nécessaires pour faire réaliser les travaux. Il informe le
+        Vendeur de toute contrainte d'urbanisme, de copropriété, de mitoyenneté
+        ou de servitude.
+  \item Le Client accomplit les démarches qui lui incombent, notamment la
+        déclaration préalable de travaux en mairie lorsqu'elle est requise, et
+        fournit les attestations demandées (TVA réduite, aides, assurance).
+  \item Le Client garantit au Vendeur un accès libre et sécurisé au site et aux
+        locaux techniques (tableau électrique, combles, terrasse), ainsi que les
+        moyens nécessaires au chantier (alimentation électrique, éclairage,
+        stockage des matériaux). Les sujétions particulières (amiante, plomb,
+        accès difficile, présence d'animaux, hauteur) sont signalées avant la
+        signature.
+  \item Le Client s'abstient de modifier, déplacer ou faire intervenir un tiers
+        sur l'installation pendant la durée des travaux et après la réception,
+        sans l'accord préalable du Vendeur.
+  \item Le Client s'engage à souscrire et maintenir une assurance multirisque
+        habitation couvrant l'installation, et à suivre les préconisations
+        d'entretien et de nettoyage des équipements.
+  \item Le Client s'engage à payer le prix aux échéances convenues et à
+        collaborer de bonne foi à l'exécution du contrat.
+\end{enumerate}
+
+% ===========================================================================
+\section{Délais de réalisation}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{10.\arabic*.}, leftmargin=2.4em]
+  \item Les délais de réalisation figurant au devis sont indicatifs et courent à
+        compter de la réunion des conditions suivantes : signature du devis,
+        versement de l'acompte, obtention des autorisations administratives et
+        accès au chantier.
+  \item Les délais sont suspendus en cas de :
+        \begin{enumerate}[label=\alph*), leftmargin=1.6em]
+          \item événement de force majeure au sens de l'article 1218 du Code
+                civil et de l'article 17 des présentes ;
+          \item conditions météorologiques rendant la réalisation des travaux
+                dangereuse ou impossible ;
+          \item retard imputable au Client (accès, pièces, autorisations,
+                paiement) ;
+          \item retard du gestionnaire de réseau ou d'un organisme
+                administratif, indépendant de la volonté du Vendeur ;
+          \item découverte de sujétions techniques imprévues non révélées par la
+                visite technique.
+        \end{enumerate}
+  \item Le Vendeur informe le Client par écrit de tout retard et de sa durée
+        prévisible, ainsi que de ses causes.
+  \item En cas de retard imputable au Vendeur, le Client peut, après mise en
+        demeure écrite restée sans effet, demander la résolution du contrat dans
+        les conditions prévues par le Code de la consommation ou le Code civil.
+        Les pénalités de retard éventuelles ne sont dues que si elles sont
+        expressément prévues au devis.
+\end{enumerate}
+
+% ===========================================================================
+\section{Raccordement au réseau et démarches administratives}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{11.\arabic*.}, leftmargin=2.4em]
+  \item Le raccordement de l'installation au réseau public de distribution est
+        réalisé par le gestionnaire de réseau compétent (généralement Enedis),
+        selon ses délais, tarifs et conditions techniques. Le Vendeur accomplit
+        ou assiste le Client dans les démarches de demande de raccordement dans
+        les conditions prévues au devis.
+  \item Le Client conclut avec le gestionnaire de réseau la convention
+        d'autoconsommation avec ou sans injection, selon le mode retenu. Les
+        conditions de soutirage, d'injection et de valorisation du surplus sont
+        celles fixées par le gestionnaire de réseau et les textes applicables.
+  \item La mise en service définitive est subordonnée à l'obtention de
+        l'attestation de conformité (Consuel) et aux vérifications du gestionnaire
+        de réseau. Le Vendeur informe le Client des étapes et des délais.
+  \item Les retards ou refus du gestionnaire de réseau, des organismes de
+        contrôle ou des administrations ne sauraient engager la responsabilité du
+        Vendeur, sous réserve qu'il ait accompli les diligences qui lui
+        incombent.
+  \item Toute modification du raccordement ou de la puissance demandée par le
+        Client après signature fait l'objet d'un avenant.
+\end{enumerate}
+
+% ===========================================================================
+\section{Réception des travaux}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{12.\arabic*.}, leftmargin=2.4em]
+  \item À l'achèvement des travaux et après mise en service, le Vendeur invite
+        le Client à une réception contradictoire. Un procès-verbal de réception
+        est établi et signé par les parties.
+  \item Le Client signale dans le procès-verbal, de manière précise et exhaustive,
+        les défauts, malfaçons ou non-conformités constatés (les « réserves »).
+        Les réserves sont levées par le Vendeur dans un délai raisonnable,
+        convenu entre les parties.
+  \item La réception est acquise de plein droit, dans les conditions prévues par
+        la loi, à défaut de convocation ou de signature du procès-verbal par le
+        Client. La signature du procès-verbal sans réserves fait courir les
+        garanties légales.
+  \item La réception ne préjudicie pas aux garanties légales et contractuelles,
+        ni au droit du Client de signaler ultérieurement des désordres relevant
+        de la garantie décennale ou de la garantie biennale.
+  \item Le Vendeur remet au Client, lors de la réception : les attestations de
+        conformité, les fiches techniques, les notices d'utilisation et
+        d'entretien, les attestations de garantie constructeur et, le cas
+        échéant, l'attestation de conformité Consuel.
+\end{enumerate}
+
+% ===========================================================================
+\section{Garanties}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{13.\arabic*.}, leftmargin=2.4em]
+  \item \textbf{Garantie légale de conformité.} Le Client bénéficie de la
+        garantie légale de conformité dans les conditions des articles L\,217-3
+        et suivants du Code de la consommation, pour les biens meubles et les
+        travaux réalisés. Cette garantie couvre les défauts de conformité
+        existant au moment de la délivrance et se manifestant dans un délai de
+        deux (2) ans.
+  \item \textbf{Garantie de parfait achèvement.} Conformément à l'article
+        1792-6 du Code civil, le Vendeur est tenu de réparer, pendant un (1) an à
+        compter de la réception, tous les désordres signalés par le Client, qu'ils
+        soient ou non mentionnés au procès-verbal de réception.
+  \item \textbf{Garantie biennale de bon fonctionnement.} Conformément à
+        l'article 1792-3 du Code civil, les équipements dissociables de
+        l'ouvrage sont garantis deux (2) ans à compter de la réception.
+  \item \textbf{Garantie décennale.} Conformément aux articles 1792 et suivants
+        du Code civil, le Vendeur répond pendant dix (10) ans des dommages qui
+        compromettent la solidité de l'ouvrage ou qui, l'affectant dans l'un de
+        ses éléments constitutifs ou l'un de ses éléments d'équipement, le rendent
+        impropre à sa destination.
+  \item \textbf{Garanties constructeur.} Les modules, onduleurs, batteries et
+        autres équipements bénéficient des garanties du fabricant, dont les
+        durées et conditions figurent dans les documents remis au Client (par
+        exemple : garantie de production des modules de 25 à 30 ans, garantie de
+        l'onduleur de 10 à 12 ans selon le modèle). Le Vendeur accompagne le
+        Client dans la mise en œuvre de ces garanties.
+  \item \textbf{Exclusions.} Ne sont pas couverts par les garanties du Vendeur :
+        les dommages résultant d'un usage anormal, d'un défaut d'entretien, d'une
+        modification ou d'une intervention par un tiers non agréé, d'un événement
+        de force majeure, d'un vice caché du support ou de la toiture non signalé
+        lors de la visite technique, ou encore du non-respect des notices
+        d'utilisation.
+  \item \textbf{Mise en œuvre.} Toute demande au titre des garanties est
+        adressée au Vendeur par écrit, accompagnée des justificatifs utiles. Le
+        Vendeur accuse réception et intervient dans un délai raisonnable.
+  \item Les garanties légales sont applicables de plein droit et ne peuvent être
+        limitées par les présentes CGV.
+\end{enumerate}
+
+% ===========================================================================
+\section{Production estimée et absence de garantie de production}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{14.\arabic*.}, leftmargin=2.4em]
+  \item Les productions annuelles, économies et indicateurs de rentabilité
+        présentés dans l'étude ou le rapport remis au Client sont des
+        \textbf{estimations} fondées sur les données météorologiques de
+        référence, les caractéristiques des équipements, les hypothèses de
+        pertes, d'ombrage et de consommation, ainsi que sur les prix et aides en
+        vigueur à la date de l'étude.
+  \item Ces estimations ne constituent pas une garantie de production, ni une
+        promesse de rendement, ni un engagement sur les prix futurs de
+        l'électricité ou sur le montant des aides.
+  \item La production réelle dépend de nombreux facteurs, notamment
+        l'ensoleillement effectif, les conditions météorologiques, l'état et la
+        propreté des modules, l'environnement du site, le bon fonctionnement des
+        équipements, les usages du Client et le respect des préconisations
+        d'entretien.
+  \item Toute garantie de production, de rendement ou de revenu fait l'objet,
+        le cas échéant, d'un contrat distinct et écrit entre les parties,
+        précisant son périmètre, ses conditions de mesure et ses modalités de
+        mise en œuvre.
+  \item Le Vendeur ne saurait être tenu responsable d'un écart entre la
+        production estimée et la production réelle, sauf engagement contractuel
+        spécifique ou manquement démontré à ses obligations.
+\end{enumerate}
+
+% ===========================================================================
+\section{Assurance et responsabilité}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{15.\arabic*.}, leftmargin=2.4em]
+  \item Le Vendeur est responsable de plein droit à l'égard du Client de la
+        bonne exécution des obligations résultant du contrat, dans les conditions
+        prévues par la loi.
+  \item Le Vendeur est couvert par une assurance de responsabilité civile
+        professionnelle et une assurance décennale. Il justifie de ces
+        assurances sur demande du Client et lui remet les attestations
+        correspondantes.
+  \item Le Client est responsable de la conservation et de l'entretien de
+        l'installation après réception, ainsi que de la souscription d'une
+        assurance couvrant son logement et l'installation.
+  \item Le Vendeur ne saurait être tenu responsable des dommages indirects ou
+        immatériels (perte d'exploitation, perte de chance, perte de revenus)
+        subis par le Client, sauf disposition légale contraire ou faute lourde
+        du Vendeur.
+  \item Les limitations de responsabilité prévues aux présentes ne s'appliquent
+        pas aux dommages corporels, aux dommages causés par une faute lourde ou
+        intentionnelle du Vendeur, ni aux garanties légales auxquelles il ne peut
+        être dérogé.
+\end{enumerate}
+
+% ===========================================================================
+\section{Propriété et transfert des risques}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{16.\arabic*.}, leftmargin=2.4em]
+  \item Le transfert de propriété des équipements est subordonné au complet
+        paiement du prix, sans préjudice des règles applicables aux biens
+        devenus immeubles par incorporation.
+  \item Les risques de perte, de vol ou de détérioration des équipements sont
+        transférés au Client à la réception des travaux, sous réserve des
+        garanties applicables.
+  \item Jusqu'à la réception, le Vendeur conserve la garde du chantier et répond
+        des dommages causés aux tiers du fait de ses interventions.
+  \item Le Client autorise le Vendeur à pénétrer sur le site pour l'exécution des
+        travaux, la levée des réserves et l'exécution des garanties.
+\end{enumerate}
+
+% ===========================================================================
+\section{Force majeure}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{17.\arabic*.}, leftmargin=2.4em]
+  \item Aucune partie ne peut être tenue responsable d'un manquement à ses
+        obligations résultant d'un événement de force majeure au sens de
+        l'article 1218 du Code civil, c'est-à-dire un événement imprévisible,
+        irrésistible et extérieur, empêchant l'exécution de ses obligations.
+  \item Sont notamment considérés comme force majeure, sous réserve de
+        l'appréciation des tribunaux : catastrophes naturelles, tempêtes
+        exceptionnelles, incendies, inondations, épidémies, grèves générales,
+        décisions administratives imprévisibles, indisponibilité prolongée des
+        réseaux ou des équipements.
+  \item La partie affectée informe l'autre partie par écrit, dans les meilleurs
+        délais, de la survenance et de la durée prévisible de l'événement. Si
+        l'empêchement est définitif ou se prolonge au-delà de soixante (60)
+        jours, chacune des parties peut résilier le contrat par écrit, sans
+        indemnité, les prestations réalisées et acceptées demeurant dues.
+\end{enumerate}
+
+% ===========================================================================
+\section{Données personnelles}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{18.\arabic*.}, leftmargin=2.4em]
+  \item Le Vendeur collecte et traite les données personnelles du Client
+        nécessaires à l'étude, à la conclusion et à l'exécution du contrat, au
+        respect du Règlement (UE) 2016/679 (RGPD) et de la loi
+        « Informatique et Libertés ».
+  \item Les données sont utilisées pour : la réalisation de l'étude et du devis,
+        la gestion de la relation client, l'exécution des travaux, les démarches
+        administratives et le raccordement, la gestion des garanties, la
+        facturation et le recouvrement, ainsi que, le cas échéant, avec le
+        consentement du Client, l'envoi de communications commerciales.
+  \item Les données sont conservées pour la durée nécessaire aux finalités
+        poursuivies, augmentée des délais de prescription légale. Elles peuvent
+        être transmises aux partenaires et organismes intervenant dans le projet
+        (gestionnaire de réseau, organismes d'aides, sous-traitants, assureur),
+        dans la limite de ce qui est nécessaire.
+  \item Le Client dispose des droits d'accès, de rectification, d'effacement, de
+        limitation, d'opposition et de portabilité, dans les conditions prévues
+        par le RGPD. Il peut exercer ces droits en contactant le Vendeur à
+        l'adresse \CgvEmail. Il peut également introduire une réclamation auprès
+        de la Commission nationale de l'informatique et des libertés (CNIL).
+  \item Les modalités détaillées du traitement des données figurent dans la
+        politique de confidentialité du Vendeur, remise au Client ou disponible
+        sur son site internet.
+\end{enumerate}
+
+% ===========================================================================
+\section{Médiation de la consommation et règlement des litiges}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{19.\arabic*.}, leftmargin=2.4em]
+  \item En cas de litige relatif à la formation, l'interprétation ou l'exécution
+        du contrat, le Client s'adresse en priorité au service client du Vendeur
+        par courrier ou par courriel, afin de rechercher une solution amiable.
+  \item Conformément aux articles L\,612-1 et suivants du Code de la
+        consommation, le Client consommateur a le droit de recourir gratuitement
+        à un médiateur de la consommation en vue de la résolution amiable du
+        litige, après une réclamation écrite préalable adressée au Vendeur
+        depuis moins d'un an.
+  \item Le médiateur compétent est : \CgvMediator, \CgvMediatorUrl. Le Client
+        peut également consulter la liste des médiateurs de la consommation sur
+        le site de la Commission d'évaluation et de contrôle de la médiation de
+        la consommation (CECMC).
+  \item La médiation est gratuite pour le Client. Le recours à la médiation ne
+        prive pas le Client du droit de saisir les juridictions compétentes.
+  \item Conformément aux articles R\,631-3 et suivants du Code de la
+        consommation, le Client consommateur peut saisir, à son choix, la
+        juridiction du lieu où il demeurait au moment de la conclusion du
+        contrat ou de la survenance du fait dommageable, ou la juridiction du
+        lieu du domicile du défendeur.
+\end{enumerate}
+
+% ===========================================================================
+\section{Droit applicable et juridiction compétente}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{20.\arabic*.}, leftmargin=2.4em]
+  \item Le contrat et les présentes CGV sont soumis au droit français.
+  \item Les parties s'efforcent de résoudre à l'amiable tout différend. À défaut
+        d'accord, et après mise en œuvre, le cas échéant, de la médiation prévue
+        à l'article 19, le litige est porté devant les juridictions françaises
+        compétentes, dans le respect des règles protectrices applicables aux
+        consommateurs.
+  \item Pour les clients professionnels, tout litige relève de la compétence
+        exclusive du tribunal du lieu du siège social du Vendeur, sauf
+        disposition légale impérative contraire.
+\end{enumerate}
+
+% ===========================================================================
+\section{Dispositions diverses}
+% ===========================================================================
+\begin{enumerate}[label=\textbf{21.\arabic*.}, leftmargin=2.4em]
+  \item \textbf{Intégralité.} Les présentes CGV, le devis signé et ses annexes
+        constituent l'intégralité de l'accord entre les parties et remplacent
+        tout engagement antérieur relatif à leur objet.
+  \item \textbf{Nullité partielle.} Si l'une des clauses des présentes est
+        déclarée nulle ou inapplicable, les autres clauses demeurent en vigueur.
+        Les parties s'efforcent de remplacer la clause invalide par une clause
+        valable et économiquement équivalente.
+  \item \textbf{Renonciation.} Le fait pour une partie de ne pas se prévaloir
+        d'un manquement de l'autre partie ne vaut pas renonciation à s'en
+        prévaloir ultérieurement.
+  \item \textbf{Cession.} Le Client ne peut céder le contrat sans l'accord écrit
+        préalable du Vendeur. Le Vendeur peut céder le contrat à un
+        professionnel de son choix, sous réserve d'en informer le Client et de
+        garantir la continuité des obligations.
+  \item \textbf{Preuve et signature électronique.} Les parties reconnaissent la
+        valeur probante des documents électroniques et des signatures
+        électroniques conformes à la réglementation, ainsi que des échanges par
+        courriel.
+  \item \textbf{Langue.} Les présentes CGV sont rédigées en français. En cas de
+        traduction, seule la version française fait foi.
+  \item \textbf{Information et réclamations.} Le Vendeur met à disposition du
+        Client un service de réclamation joignable à l'adresse \CgvEmail et par
+        téléphone au \CgvPhone. Toute réclamation est traitée dans un délai
+        raisonnable.
+\end{enumerate}
+
+% ===========================================================================
+% ANNEXES
+% ===========================================================================
+\appendix
+\renewcommand{\thesection}{Annexe~\Alph{section}}
+\titleformat{\section}[block]
+  {\sffamily\large\bfseries\color{oseGreen}}
+  {\thesection\ \textemdash}{0.4em}{}%
+  [{\vspace{-0.45em}\color{oseGreen!35}\rule{\linewidth}{0.6pt}}]
+
+\newpage
+\section{Formulaire type de rétractation}
+% ===========================================================================
+{\small
+\textbf{Formulaire de rétractation}\\[4pt]
+(À compléter et à renvoyer uniquement si vous souhaitez vous rétracter du
+contrat.)
+
+\vspace{0.6em}
+À l'attention de : \CgvVendor, \CgvAddress, \CgvEmail\par
+Je vous notifie par la présente ma rétractation du contrat portant sur la vente
+et l'installation de l'installation photovoltaïque suivante :
+
+\vspace{0.4em}
+\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{oseMuted}}p{4.6cm}X@{}}
+Numéro de devis / référence & \oseDotted \\
+Date de la commande & \oseDotted \\
+Nom et prénom du client & \oseDotted \\
+Adresse du client & \oseDotted \\
+Adresse du site d'installation & \oseDotted \\
+Date de la présente notification & \oseDotted \\
+Signature du client & \oseDotted \\
+\end{tabularx}
+\par}
+
+\vspace{0.8em}
+{\small
+\textbf{Rappel} : vous pouvez utiliser le présent formulaire ou toute autre
+déclaration dénuée d'ambiguïté, avant l'expiration du délai de quatorze (14)
+jours à compter de la conclusion du contrat. Le remboursement des sommes versées
+interviendra au plus tard dans les quatorze (14) jours suivant la réception de
+votre rétractation.}
+
+\newpage
+\section{Attestation pour l'application de la TVA à taux réduit}
+% ===========================================================================
+{\small
+\textbf{Attestation du client — TVA à 10~\% (article 279-0 bis du CGI)}\\[4pt]
+(À signer et à remettre au Vendeur avant la facturation, lorsque les travaux
+sont réalisés dans une habitation achevée depuis plus de deux ans.)
+
+\vspace{0.6em}
+Je soussigné(e), \dotfill\ (nom, prénom), demeurant
+\dotfill, atteste que :
+
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.8em]
+  \item le logement concerné par les travaux, situé au
+        \dotfill, est un local d'habitation ;
+  \item ce local est achevé depuis plus de deux (2) ans à la date de la
+        facture ;
+  \item les travaux facturés portent sur des travaux d'amélioration, de
+        transformation, d'entretien ou d'aménagement de ce local, et non sur des
+        équipements mobiliers ou des travaux d'agrandissement ;
+  \item je n'ai pas déjà présenté une attestation pour les mêmes travaux et je
+        m'engage à signaler au Vendeur tout changement de situation.
+\end{enumerate}
+
+\vspace{0.4em}
+Je comprends que cette attestation conditionne l'application du taux réduit de
+TVA et que toute déclaration inexacte peut entraîner la remise en cause de ce
+taux et l'exigibilité de la différence de TVA auprès du client.
+
+\vspace{0.8em}
+Fait à \dotfill, le \dotfill\par
+Signature du client : \dotfill\par
+}
+
+\newpage
+\section{Acceptation des conditions générales de vente}
+% ===========================================================================
+{\small
+Je soussigné(e), \dotfill\ (nom, prénom), déclare avoir reçu, lu et compris les
+présentes conditions générales de vente en date du \CgvDate, en avoir accepté
+sans réserve l'intégralité et en avoir reçu un exemplaire avant la signature du
+devis.
+
+\vspace{0.5em}
+Le Client reconnaît notamment avoir été informé :
+\begin{itemize}
+  \item des caractéristiques essentielles des équipements et des prestations ;
+  \item du prix, des modalités de paiement et des aides éventuelles ;
+  \item du délai de rétractation de quatorze (14) jours applicable aux contrats
+        conclus hors établissement ou à distance ;
+  \item des garanties légales et constructeur ;
+  \item des modalités de médiation de la consommation et de règlement des
+        litiges.
+\end{itemize}
+
+\vspace{0.8em}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{oseGreen}\oseTh{Le client} & \oseTh{Le vendeur} \\
+\midrule
+\rule{0pt}{2.4em}Nom, prénom : \dotfill
+  & \rule{0pt}{2.4em}Raison sociale : \CgvVendor \\
+Date : \dotfill & Date : \dotfill \\
+Signature : \dotfill & Signature et cachet : \dotfill \\
+\bottomrule
+\end{tabularx}
+}
+
+\end{document}
+

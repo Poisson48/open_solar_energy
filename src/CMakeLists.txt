@@ -1,7 +1,7 @@
 set(OSE_WARN_FLAGS -Wall -Wextra -Wpedantic -Wno-unused-parameter)
 
-set(OSE_VERSION_NAME "2.0.75" CACHE STRING "Version affichée")
-set(OSE_VERSION_CODE "20075" CACHE STRING "versionCode Android")
+set(OSE_VERSION_NAME "2.0.115" CACHE STRING "Version affichée")
+set(OSE_VERSION_CODE "20115" CACHE STRING "versionCode Android")
 
 # OpenSSL : KDAB prebuilts sur Android, système ailleurs
 if(ANDROID)
@@ -40,7 +40,9 @@ add_library(applib STATIC
     app/theme.cpp
     app/appcontroller.cpp
     app/updater.cpp
+    app/update_signature.cpp
     app/platform.cpp
+    app/device_attitude.cpp
     core/solar_math.cpp
     core/finance.cpp
     core/cable.cpp
@@ -61,11 +63,19 @@ add_library(applib STATIC
     persist/pdf_export.cpp
     persist/project_share.cpp
     persist/catalog_store.cpp
+    persist/sync_paths.cpp
+    persist/sync_selection.cpp
+    persist/sync_bundle.cpp
+    persist/sync_engine.cpp
+    persist/sync_transport.cpp
+    persist/sync_lan.cpp
+    persist/sync_bluetooth.cpp
     net/weather_client.cpp
     net/news_client.cpp
     net/geocode_client.cpp
     net/pvgis_client.cpp
     net/terrain_client.cpp
+    net/location_validation_pipeline.cpp
     net/osm_tile_provider.cpp
     ../third_party/qrcodegen/qrcodegen.cpp
 )
@@ -94,6 +104,14 @@ if(TARGET Qt6::Widgets)
     target_link_libraries(applib PUBLIC Qt6::Widgets)
     target_compile_definitions(applib PUBLIC OSE_HAS_WIDGETS)
 endif()
+if(TARGET Qt6::Bluetooth)
+    target_link_libraries(applib PUBLIC Qt6::Bluetooth)
+    target_compile_definitions(applib PUBLIC OSE_HAS_BLUETOOTH=1)
+endif()
+if(TARGET Qt6::Sensors)
+    target_link_libraries(applib PUBLIC Qt6::Sensors)
+    target_compile_definitions(applib PUBLIC OSE_HAS_SENSORS=1)
+endif()
 if(TARGET Qt6::Pdf)
     target_link_libraries(applib PUBLIC Qt6::Pdf)
 endif()
@@ -105,13 +123,28 @@ if(TARGET Qt6::Pdf)
 endif()
 target_compile_options(applib PRIVATE ${OSE_WARN_FLAGS})
 target_compile_definitions(applib PUBLIC OSE_APP_VERSION="${OSE_VERSION_NAME}")
+set(OSE_UPDATE_PUBKEY_FILE "${CMAKE_SOURCE_DIR}/packaging/update-public-key.pem")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OSE_UPDATE_PUBKEY_FILE}")
+file(STRINGS "${OSE_UPDATE_PUBKEY_FILE}" OSE_UPDATE_PUBKEY_LINES REGEX "^[A-Za-z0-9+/=]+$")
+list(JOIN OSE_UPDATE_PUBKEY_LINES "" OSE_UPDATE_PUBKEY)
+if(NOT OSE_UPDATE_PUBKEY)
+    message(FATAL_ERROR "Clé publique de mise à jour manquante")
+endif()
+set_property(SOURCE app/update_signature.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS OSE_UPDATE_PUBKEY="${OSE_UPDATE_PUBKEY}")
 
 set(OSE_ASSET_FILES
     "${CMAKE_SOURCE_DIR}/packaging/open-solar-energy.png"
     "${CMAKE_SOURCE_DIR}/packaging/icon-192.png"
     "${CMAKE_SOURCE_DIR}/packaging/favicon-32.png"
     "${CMAKE_SOURCE_DIR}/data/demo_weather.json"
+    "${CMAKE_SOURCE_DIR}/data/branding/cb4tech-logo.png"
+    "${CMAKE_SOURCE_DIR}/data/cgv/cb4tech.txt"
+    "${CMAKE_SOURCE_DIR}/src/persist/report_template.tex"
+    "${CMAKE_SOURCE_DIR}/src/persist/report_client.tex"
     "${CMAKE_SOURCE_DIR}/data/rexel_catalog/catalog.json"
+    "${CMAKE_SOURCE_DIR}/data/evshop_batteries/catalog.json"
+    "${CMAKE_SOURCE_DIR}/data/rack_batteries/catalog.json"
 )
 qt_add_resources(applib "native_assets"
     PREFIX "/"
@@ -138,6 +171,7 @@ set(OSE_QML_FILES
     qml/TabGrid.qml
     qml/TabDaily.qml
     qml/TabSite.qml
+    qml/SitePhotoCamera.qml
     qml/TabLayout.qml
     qml/SceneRoof3D.qml
     qml/SolarScene3D.qml
@@ -146,7 +180,7 @@ set(OSE_QML_FILES
     qml/ObstacleLayer3D.qml
     qml/GridProof.qml
     qml/TabCables.qml
-    qml/TabQuote.qml
+    qml/TabReport.qml
     qml/TabIrradiation.qml
     qml/TabOptimizer.qml
     qml/TabTracker.qml
@@ -158,8 +192,10 @@ set(OSE_QML_FILES
     qml/HistoryDialog.qml
     qml/PdfPreviewDialog.qml
     qml/MaterielDialog.qml
+    qml/BatteryCatalogDialog.qml
     qml/ShareDialog.qml
     qml/JoinDialog.qml
+    qml/SyncDialog.qml
     qml/EditClientDialog.qml
     qml/controls/OseBtn.qml
     qml/controls/OseCard.qml
@@ -198,6 +234,13 @@ endif()
 
 if(TARGET Qt6::ChartsQml)
     target_link_libraries(opensolarenergy PRIVATE Qt6::ChartsQml)
+endif()
+if(TARGET Qt6::Multimedia)
+    target_link_libraries(opensolarenergy PRIVATE Qt6::Multimedia)
+    target_compile_definitions(opensolarenergy PRIVATE OSE_HAS_MULTIMEDIA=1)
+endif()
+if(TARGET Qt6::Sensors)
+    target_link_libraries(opensolarenergy PRIVATE Qt6::Sensors)
 endif()
 
 if(ANDROID)

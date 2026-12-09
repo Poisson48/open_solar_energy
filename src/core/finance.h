@@ -17,6 +17,10 @@ public:
                                          const QVariantMap& bill) const;
     Q_INVOKABLE QVariant calcPayback(double systemCost, double firstYearGain,
                                      const QVariantMap& opts = {}) const;
+    // Snapshot des hypothèses effectivement appliquées par calcPayback.
+    QVariantMap paybackAssumptions(const QVariantMap& opts = {}) const;
+    QVariantMap benefitProjection(double firstYearSavings, double firstYearRevenue,
+                                  double escalation, int years) const;
     Q_INVOKABLE double calcNPV(double systemCost, double firstYearGain,
                                const QVariantMap& opts = {}) const;
     Q_INVOKABLE double calcLCOE(double systemCost, double annualProd,

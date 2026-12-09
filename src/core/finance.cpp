@@ -10,11 +10,22 @@ Finance::Finance(QObject* parent) : QObject(parent) {}
 
 namespace {
 
+constexpr double kPaybackAnnualMaintenance = 0.005;
+constexpr double kPaybackInverterReplacement = 0.12;
+constexpr int kPaybackReplacementYear = 15;
+
 struct FinOpts {
     double esc = kElecEscalation;
     double disc = kDiscountRate;
     double deg = kPanelDegradation;
     int life = kSystemLifetime;
+    double fixedAnnualRevenue = 0;
+
+    double annualGain(double firstYearGain, int year) const
+    {
+        return ((firstYearGain - fixedAnnualRevenue) * std::pow(1 + esc, year - 1)
+                + fixedAnnualRevenue) * std::pow(1 - deg, year - 1);
+    }
 };
 
 FinOpts finOpts(const QVariantMap& opts)
@@ -22,6 +33,7 @@ FinOpts finOpts(const QVariantMap& opts)
     FinOpts o;
     if (opts.contains(QStringLiteral("elecEscalation")))
         o.esc = opts.value(QStringLiteral("elecEscalation")).toDouble();
+    o.fixedAnnualRevenue = opts.value(QStringLiteral("fixedAnnualRevenue")).toDouble();
     if (opts.contains(QStringLiteral("discountRate")))
         o.disc = opts.value(QStringLiteral("discountRate")).toDouble();
     if (opts.contains(QStringLiteral("panelDegradation")))
@@ -62,7 +74,7 @@ double Finance::calcCurrentAnnualBill(const QVariantMap& bill) const
 
 double Finance::calcSavingsOnBill(const QVariantList& monthlyMetrics, const QVariantMap& bill) const
 {
-    if (bill.value(QStringLiteral("tariff")).toString() == QLatin1String("base")) {
+    if (bill.value(QStringLiteral("tariff"), QStringLiteral("base")).toString() == QLatin1String("base")) {
         const double price = bill.value(QStringLiteral("priceBase"), 0.2516).toDouble();
         double sum = 0;
         for (const QVariant& v : monthlyMetrics)
@@ -77,17 +89,51 @@ double Finance::calcSavingsOnBill(const QVariantList& monthlyMetrics, const QVar
     return sum;
 }
 
+QVariantMap Finance::paybackAssumptions(const QVariantMap& opts) const
+{
+    const FinOpts o = finOpts(opts);
+    return {{QStringLiteral("version"), 1},
+            {QStringLiteral("lifetimeYears"), o.life},
+            {QStringLiteral("gainEscalation"), o.esc},
+            {QStringLiteral("purchaseOnly"), opts.contains(QStringLiteral("fixedAnnualRevenue"))},
+            {QStringLiteral("discountRate"), o.disc},
+            {QStringLiteral("panelDegradation"), o.deg},
+            {QStringLiteral("annualMaintenanceRate"), kPaybackAnnualMaintenance},
+            {QStringLiteral("replacementRate"), kPaybackInverterReplacement},
+            {QStringLiteral("replacementYear"), kPaybackReplacementYear}};
+}
+
+QVariantMap Finance::benefitProjection(double firstYearSavings, double firstYearRevenue,
+                                       double escalation, int years) const
+{
+    const FinOpts opts = finOpts({{QStringLiteral("elecEscalation"), escalation}});
+    QVariantList annual;
+    double cumSavings = 0, cumRevenue = 0;
+    for (int year = 1; year <= years; ++year) {
+        const double savings = opts.annualGain(firstYearSavings, year);
+        const double revenue = firstYearRevenue * std::pow(1 - opts.deg, year - 1);
+        cumSavings += savings;
+        cumRevenue += revenue;
+        annual.append(QVariantMap{{QStringLiteral("savings"), savings}, {QStringLiteral("revenue"), revenue}});
+    }
+    return {{QStringLiteral("version"), 1}, {QStringLiteral("years"), years},
+            {QStringLiteral("electricityIncreasePct"), 100 * escalation},
+            {QStringLiteral("degradationPct"), 100 * opts.deg},
+            {QStringLiteral("annual"), annual}, {QStringLiteral("cumulativeSavings"), cumSavings},
+            {QStringLiteral("cumulativeRevenue"), cumRevenue}};
+}
+
 QVariant Finance::calcPayback(double systemCost, double firstYearGain, const QVariantMap& opts) const
 {
     if (firstYearGain <= 0 || systemCost <= 0)
         return QVariant();
     const FinOpts o = finOpts(opts);
-    const double omCost = systemCost * 0.005;
-    const double inverterRpl = systemCost * 0.12;
+    const double omCost = systemCost * kPaybackAnnualMaintenance;
+    const double inverterRpl = systemCost * kPaybackInverterReplacement;
     double cum = 0;
-    for (int y = 1; y <= 40; ++y) {
-        const double gain = firstYearGain * std::pow(1 + o.esc, y - 1) * std::pow(1 - o.deg, y - 1);
-        const double netGain = gain - omCost - (y == 15 ? inverterRpl : 0);
+    for (int y = 1; y <= o.life; ++y) {
+        const double gain = o.annualGain(firstYearGain, y);
+        const double netGain = gain - omCost - (y == kPaybackReplacementYear ? inverterRpl : 0);
         cum += netGain / std::pow(1 + o.disc, y);
         if (cum >= systemCost)
             return y;
@@ -99,14 +145,12 @@ double Finance::calcNPV(double systemCost, double firstYearGain, const QVariantM
 {
     if (systemCost <= 0)
         return 0;
-    if (firstYearGain <= 0)
-        return -systemCost;
     const FinOpts o = finOpts(opts);
     const double omCost = systemCost * 0.005;
     const double inverterRpl = systemCost * 0.12;
     double npv = -systemCost;
     for (int y = 1; y <= o.life; ++y) {
-        const double gain = firstYearGain * std::pow(1 + o.esc, y - 1) * std::pow(1 - o.deg, y - 1);
+        const double gain = o.annualGain(firstYearGain, y);
         const double netGain = gain - omCost - (y == 15 ? inverterRpl : 0);
         npv += netGain / std::pow(1 + o.disc, y);
     }

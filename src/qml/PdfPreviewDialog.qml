@@ -18,6 +18,8 @@ Dialog {
     property string pdfPath: ""
     property var pages: []
     property string titleText: "Aperçu PDF"
+    property int previewRequest: 0
+    property bool loading: false
 
     background: Rectangle {
         color: Theme.surface
@@ -26,10 +28,33 @@ Dialog {
     }
 
     function openPath(path, title) {
+        if (previewRequest) PdfExport.discardPreviewPages(previewRequest)
+        previewRequest = 0
+        pages = []
         pdfPath = path || ""
         titleText = title || "Aperçu PDF"
-        pages = path ? PdfExport.previewPages(path, 12) : []
+        loading = !!path
+        if (path) previewRequest = PdfExport.previewPagesAsync(path, 20)
         open()
+    }
+
+    onClosed: {
+        if (previewRequest) PdfExport.discardPreviewPages(previewRequest)
+        previewRequest = 0
+        loading = false
+        pages = []
+    }
+
+    Connections {
+        target: PdfExport
+        function onPreviewPagesReady(requestId, renderedPages) {
+            if (requestId !== root.previewRequest) {
+                PdfExport.discardPreviewPages(requestId)
+                return
+            }
+            root.pages = renderedPages
+            root.loading = false
+        }
     }
 
     header: null
@@ -54,7 +79,10 @@ Dialog {
                 text: "Ouvrir le fichier"
                 kind: "outline"
                 enabled: root.pdfPath.length > 0
-                onClicked: PdfExport.openPdf(root.pdfPath)
+                onClicked: {
+                    if (!PdfExport.openPdf(root.pdfPath))
+                        AppController.toast("Impossible d'ouvrir le PDF : " + root.pdfPath, 6500)
+                }
             }
             OseBtn {
                 text: "Fermer"
@@ -70,7 +98,7 @@ Dialog {
             visible: root.pages.length === 0
             wrapMode: Text.WordWrap
             color: Theme.textDim
-            text: root.pdfPath.length
+            text: root.loading ? "Préparation de l’aperçu…" : root.pdfPath.length
                   ? "Aperçu indisponible (Qt Pdf). Utilisez « Ouvrir le fichier »."
                   : "Aucun PDF à prévisualiser."
         }

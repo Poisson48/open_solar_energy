@@ -1,5 +1,6 @@
 #include "updater.h"
 #include "platform.h"
+#include "update_signature.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -12,6 +13,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
@@ -36,19 +38,13 @@ QString stripV(QString v)
     return v;
 }
 
-/** Score d’un asset AppImage (plus haut = mieux). -1 = à ignorer. */
-int appImageScore(const QString& name)
+QString releaseAssetName(const QString& version)
 {
-    if (!name.endsWith(QStringLiteral(".AppImage"), Qt::CaseInsensitive))
-        return -1;
-    const QString n = name.toLower();
-    if (n.contains(QStringLiteral("aarch64")) || n.contains(QStringLiteral("arm64"))
-        || n.contains(QStringLiteral("armhf")) || n.contains(QStringLiteral("armv7")))
-        return 0;
-    if (n.contains(QStringLiteral("x86_64")) || n.contains(QStringLiteral("amd64"))
-        || n.contains(QStringLiteral("x64")))
-        return 3;
-    return 1;
+#ifdef Q_OS_ANDROID
+    return QStringLiteral("opensolarenergy-v%1-arm64.apk").arg(version);
+#else
+    return QStringLiteral("OpenSolarEnergy-%1-x86_64.AppImage").arg(version);
+#endif
 }
 
 } // namespace
@@ -186,7 +182,7 @@ void Updater::setState(State s)
     else if (s == Available) {
         qInfo() << "[Updater] version" << m_latestVersion << "disponible (nous sommes en"
                 << currentVersion() << ")";
-        setStatusMessage(QStringLiteral("Version %1 disponible — touchez « Mettre à jour » en haut")
+        setStatusMessage(QStringLiteral("Version %1 disponible — touchez « Mettre à jour »")
                              .arg(m_latestVersion));
     } else if (s == Downloading)
         setStatusMessage(QStringLiteral("Téléchargement de la version %1…").arg(m_latestVersion));
@@ -209,6 +205,8 @@ void Updater::check()
 {
     if (m_state == Checking || m_state == Downloading)
         return;
+    m_apkPath.clear();
+    m_packageSignature.clear();
     // check() seul (bouton « Vérifier ») : ne pas auto-télécharger sauf si startUpdate l’a demandé
     setState(Checking);
 
@@ -220,6 +218,9 @@ void Updater::check()
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
+        if (m_reply != reply)
+            return;
+        m_reply.clear();
 
         if (reply->error() != QNetworkReply::NoError) {
             qWarning() << "[Updater] check failed:" << reply->errorString();
@@ -254,9 +255,11 @@ void Updater::check()
                 continue;
             if (obj.value(QStringLiteral("prerelease")).toBool())
                 continue;
-            const QString ver = stripV(obj.value(QStringLiteral("tag_name")).toString());
-            if (ver.isEmpty())
+            const QString tag = obj.value(QStringLiteral("tag_name")).toString();
+            static const QRegularExpression tagPattern(QStringLiteral(R"(\Av[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}\z)"));
+            if (!tagPattern.match(tag).hasMatch())
                 continue;
+            const QString ver = tag.mid(1);
 
             QVariantMap entry;
             entry.insert(QStringLiteral("version"), ver);
@@ -271,27 +274,24 @@ void Updater::check()
                 m_releaseUrl = obj.value(QStringLiteral("html_url")).toString();
                 m_apkUrl.clear();
                 m_apkApiUrl.clear();
-                m_packageIsAppImage = false;
-                int bestScore = -1;
+                m_signatureUrl.clear();
+                m_assetName = releaseAssetName(ver);
+                m_packageIsAppImage = m_assetName.endsWith(QStringLiteral(".AppImage"));
+                const QString base = QStringLiteral(
+                    "https://github.com/Poisson48/open_solar_energy/releases/download/%1/").arg(tag);
                 for (const QJsonValue& a : obj.value(QStringLiteral("assets")).toArray()) {
                     const QJsonObject asset = a.toObject();
                     const QString name = asset.value(QStringLiteral("name")).toString();
-#ifdef Q_OS_ANDROID
-                    if (!name.endsWith(QStringLiteral(".apk"), Qt::CaseInsensitive))
-                        continue;
-                    const int score = 1;
-#else
-                    const int score = appImageScore(name);
-                    if (score <= 0)
-                        continue;
-#endif
-                    if (score > bestScore) {
-                        bestScore = score;
-                        m_apkUrl = asset.value(QStringLiteral("browser_download_url")).toString();
-                        m_apkApiUrl = asset.value(QStringLiteral("url")).toString();
-#ifndef Q_OS_ANDROID
-                        m_packageIsAppImage = true;
-#endif
+                    if (name == m_assetName) {
+                        m_apkUrl = base + name;
+                        const qint64 assetId = asset.value(QStringLiteral("id")).toInteger();
+                        if (assetId > 0) {
+                            m_apkApiUrl = QStringLiteral(
+                                "https://api.github.com/repos/Poisson48/open_solar_energy/releases/assets/%1")
+                                              .arg(assetId);
+                        }
+                    } else if (name == m_assetName + QStringLiteral(".sig")) {
+                        m_signatureUrl = base + name;
                     }
                 }
             }
@@ -316,6 +316,13 @@ void Updater::check()
         }
 
         m_latestVersion = bestNewer;
+        if (canInstall() && m_signatureUrl.isEmpty()) {
+            m_autoStartAfterCheck = false;
+            m_statusMessage = QStringLiteral("Mise à jour %1 refusée : signature de publication manquante")
+                                  .arg(bestNewer);
+            setState(Failed);
+            return;
+        }
         setState(Available);
         if (m_autoStartAfterCheck) {
             m_autoStartAfterCheck = false;
@@ -435,6 +442,9 @@ void Updater::startApkDownload(const QUrl& url, bool apiAsset)
         const qint64 size = file->size();
         file->deleteLater();
         reply->deleteLater();
+        if (m_reply != reply)
+            return;
+        m_reply.clear();
 
         const qint64 minSize = m_packageIsAppImage ? 5000000 : 10000;
         if (reply->error() != QNetworkReply::NoError || size < minSize) {
@@ -455,16 +465,51 @@ void Updater::startApkDownload(const QUrl& url, bool apiAsset)
             return;
         }
 
+        verifyDownloadedPackage(size);
+    });
+}
+
+bool Updater::discardUnverifiedPackage()
+{
+    QFile::remove(m_apkPath);
+    m_apkPath.clear();
+    m_packageSignature.clear();
+    m_statusMessage = QStringLiteral("Mise à jour refusée : signature de publication introuvable ou invalide");
+    setState(Failed);
+    return false;
+}
+
+void Updater::verifyDownloadedPackage(qint64 size)
+{
+    QNetworkRequest req{QUrl(m_signatureUrl)};
+    req.setRawHeader("User-Agent", "OpenSolarEnergy");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                     QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setTransferTimeout(15000);
+    setStatusMessage(QStringLiteral("Vérification de la signature…"));
+    QNetworkReply* reply = m_net.get(req);
+    m_reply = reply;
+    reply->setReadBufferSize(65);
+    connect(reply, &QNetworkReply::readyRead, this, [reply]() {
+        if (reply->bytesAvailable() > 64)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, size]() {
+        reply->deleteLater();
+        if (m_reply != reply)
+            return;
+        m_reply.clear();
+        const QByteArray signature = reply->error() == QNetworkReply::NoError
+            ? reply->read(65) : QByteArray{};
+        if (!verifyReleasePackage(m_apkPath, m_latestVersion, m_assetName, signature)) {
+            discardUnverifiedPackage();
+            return;
+        }
+        m_packageSignature = signature;
         m_progress = 1.0;
         m_bytesReceived = qreal(size);
         emit progressChanged();
-        if (m_packageIsAppImage) {
-            QFile::setPermissions(m_apkPath,
-                QFile::permissions(m_apkPath)
-                    | QFileDevice::ExeOwner | QFileDevice::ExeUser
-                    | QFileDevice::ExeGroup | QFileDevice::ExeOther);
-        }
-        qInfo() << "[Updater] paquet téléchargé" << m_apkPath << size << "octets";
+        setStatusMessage(QStringLiteral("Signature vérifiée"));
         setState(Ready);
 #ifdef Q_OS_ANDROID
         install();
@@ -478,9 +523,14 @@ void Updater::download()
         install();
         return;
     }
-    if (m_state == Downloading)
+    if (m_state == Downloading || m_state == Checking)
         return;
 
+    if (m_signatureUrl.isEmpty()) {
+        discardUnverifiedPackage();
+        return;
+    }
+    m_packageSignature.clear();
     m_triedApiDownload = false;
     if (!m_apkUrl.isEmpty())
         startApkDownload(QUrl(m_apkUrl), false);
@@ -489,6 +539,21 @@ void Updater::download()
 }
 
 void Updater::install()
+{
+    const bool pkgReady = !m_apkPath.isEmpty() && QFile::exists(m_apkPath);
+    if (canInstall() && pkgReady && (m_state == Ready || m_state == Failed)) {
+        emit installRequested();
+        return;
+    }
+    if (canInstall() && (!m_apkUrl.isEmpty() || !m_apkApiUrl.isEmpty())) {
+        download();
+        return;
+    }
+    if (!m_releaseUrl.isEmpty())
+        QDesktopServices::openUrl(QUrl(m_releaseUrl));
+}
+
+void Updater::installAfterSave()
 {
     const bool pkgReady = !m_apkPath.isEmpty() && QFile::exists(m_apkPath);
     if (canInstall() && pkgReady && (m_state == Ready || m_state == Failed)) {
@@ -514,6 +579,9 @@ void Updater::install()
 
 bool Updater::installDownloadedPackage()
 {
+    // Recheck after the asynchronous project save, before passing the file to the installer.
+    if (!verifyReleasePackage(m_apkPath, m_latestVersion, m_assetName, m_packageSignature))
+        return discardUnverifiedPackage();
 #ifdef Q_OS_ANDROID
     if (platformInstallApk(m_apkPath))
         return true;
@@ -595,8 +663,15 @@ bool Updater::installDownloadedPackage()
 
 void Updater::dismiss()
 {
-    if (m_reply)
-        m_reply->abort();
+    const auto reply = m_reply;
+    m_reply.clear();
+    if (reply)
+        reply->abort();
+    if (m_state == Downloading) {
+        QFile::remove(m_apkPath);
+        m_apkPath.clear();
+        m_packageSignature.clear();
+    }
     m_statusMessage.clear();
     setState(Idle);
 }

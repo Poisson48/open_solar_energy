@@ -6,10 +6,102 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QSaveFile>
+#include <QTemporaryDir>
+#include <QDebug>
+#include <QFutureWatcher>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QtConcurrentRun>
 
 namespace ose {
 
-SnapshotHistory::SnapshotHistory(QObject* parent) : QObject(parent) {}
+SnapshotHistory::SnapshotHistory(QObject* parent) : QObject(parent)
+{
+    m_queue.setMaxThreadCount(1);
+}
+
+int SnapshotHistory::enqueue(const QString& operation, const QString& projectId,
+                             const QVariantMap& arguments)
+{
+    const int id = ++m_nextRequestId;
+    if (++m_pendingJobs == 1)
+        emit busyChanged();
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
+            [this, watcher, id, operation, projectId] {
+        QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        --m_pendingJobs;
+        if (!m_pendingJobs)
+            emit busyChanged();
+        emit operationPrepared(id, operation, projectId, result);
+        result.remove(QStringLiteral("projectObject"));
+        emit operationFinished(id, operation, projectId, result);
+        if (result.value(QStringLiteral("ok")).toBool()
+            && operation != QLatin1String("refresh"))
+            emit historyChanged();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_queue, [operation, projectId, arguments] {
+        SnapshotHistory worker;
+        QVariantMap result;
+        bool ok = false;
+        // QJsonObject est une copie implicite immuable, capturée avant l'enfilage.
+        // Sa sérialisation potentiellement volumineuse a lieu dans le worker Git.
+        const QVariant snapshot = arguments.value(QStringLiteral("projectSnapshot"));
+        const QString json = snapshot.metaType() == QMetaType::fromType<QJsonObject>()
+            ? QString::fromUtf8(QJsonDocument(snapshot.toJsonObject()).toJson(QJsonDocument::Indented))
+            : arguments.value(QStringLiteral("json")).toString();
+        const QString name = arguments.value(QStringLiteral("name")).toString();
+        const QString message = arguments.value(QStringLiteral("message")).toString();
+        if (operation == QLatin1String("save")) {
+            ok = worker.saveSnapshot(projectId, json, message);
+        } else if (operation == QLatin1String("refresh")) {
+            ok = worker.gitAvailable();
+            if (ok) {
+                QVariantList commits = worker.list(projectId);
+                if (commits.isEmpty() && !json.isEmpty()) {
+                    ok = worker.saveSnapshot(projectId, json, QStringLiteral("État initial"));
+                    if (ok)
+                        commits = worker.list(projectId);
+                }
+                result.insert(QStringLiteral("commits"), commits);
+                result.insert(QStringLiteral("branches"), worker.branches(projectId));
+            }
+        } else if (operation == QLatin1String("create")) {
+            ok = worker.saveSnapshot(projectId, json, QStringLiteral("Sauvegarde avant nouvelle variante"))
+                 && worker.createBranch(projectId, name);
+        } else if (operation == QLatin1String("switch")) {
+            ok = worker.saveSnapshot(projectId, json, QStringLiteral("Sauvegarde avant changement de variante"))
+                 && worker.switchBranch(projectId, name);
+            if (ok) {
+                const QString workingTree = worker.readWorkingTree(projectId);
+                ok = !workingTree.isEmpty();
+                result.insert(QStringLiteral("json"), workingTree);
+            }
+        } else if (operation == QLatin1String("restore")) {
+            const QString snapshot = worker.loadSnapshot(projectId, name);
+            ok = !snapshot.isEmpty();
+            result.insert(QStringLiteral("json"), snapshot);
+        }
+        if (ok && (operation == QLatin1String("switch") || operation == QLatin1String("restore"))) {
+            // Préparer le projet sur le même worker que Git : le thread UI ne
+            // doit ni analyser ni sérialiser une deuxième fois un gros historique.
+            QJsonParseError error;
+            const QJsonDocument document = QJsonDocument::fromJson(
+                result.value(QStringLiteral("json")).toString().toUtf8(), &error);
+            ok = error.error == QJsonParseError::NoError && document.isObject();
+            if (ok) {
+                QJsonObject project = document.object();
+                project.insert(QStringLiteral("id"), projectId);
+                result.insert(QStringLiteral("projectObject"), QVariant::fromValue(project));
+            }
+        }
+        result.insert(QStringLiteral("ok"), ok);
+        return result;
+    }));
+    return id;
+}
 
 QString SnapshotHistory::safeId(const QString& projectId) const
 {
@@ -81,10 +173,15 @@ bool SnapshotHistory::ensureRepo(const QString& projectId) const
         QProcess p;
         p.setWorkingDirectory(dir);
         p.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-b"), QStringLiteral("main")});
-        if (!p.waitForFinished(5000) || p.exitCode() != 0) {
+        if (!p.waitForFinished(5000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+            // Un processus expiré doit être arrêté avant de réutiliser QProcess.
+            if (p.state() != QProcess::NotRunning) {
+                p.kill();
+                p.waitForFinished();
+            }
             // git ancien sans -b
             p.start(QStringLiteral("git"), {QStringLiteral("init")});
-            if (!p.waitForFinished(5000) || p.exitCode() != 0)
+            if (!p.waitForFinished(5000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0)
                 return false;
             runGit(projectId, {QStringLiteral("checkout"), QStringLiteral("-b"), QStringLiteral("main")});
         }
@@ -107,10 +204,10 @@ bool SnapshotHistory::saveSnapshot(const QString& projectId, const QString& json
 
     const QString dir = repoDir(projectId);
     {
-        QFile f(dir + QStringLiteral("/project.json"));
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        QSaveFile f(dir + QStringLiteral("/project.json"));
+        const QByteArray bytes = json.toUtf8();
+        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
             return false;
-        f.write(json.toUtf8());
     }
     {
         // Garantit un commit même si le JSON est identique (comme .ose-stamp web)
@@ -256,6 +353,53 @@ bool SnapshotHistory::switchBranch(const QString& projectId, const QString& bran
                         QStringLiteral(".ose-stamp")});
     if (!runGit(projectId, {QStringLiteral("checkout"), name}))
         return false;
+    emit historyChanged();
+    return true;
+}
+
+bool SnapshotHistory::exportGitBundle(const QString& projectId, const QString& outFile) const
+{
+    if (!gitAvailable() || projectId.isEmpty() || outFile.isEmpty())
+        return false;
+    if (!QDir(repoDir(projectId) + QStringLiteral("/.git")).exists())
+        return false;
+    QFile::remove(outFile);
+    return runGit(projectId,
+                  {QStringLiteral("bundle"), QStringLiteral("create"), outFile, QStringLiteral("--all")},
+                  nullptr, nullptr, 60000);
+}
+
+bool SnapshotHistory::importGitBundle(const QString& projectId, const QString& bundleFile)
+{
+    if (!gitAvailable() || projectId.isEmpty() || !QFile::exists(bundleFile))
+        return false;
+    const QString dest = repoDir(projectId);
+    // Prépare le dépôt sur le même système de fichiers avant de toucher à l’original.
+    QTemporaryDir staging(QFileInfo(dest).absolutePath() + QStringLiteral("/.ose-import-XXXXXX"));
+    if (!staging.isValid())
+        return false;
+    const QString replacement = staging.path() + QStringLiteral("/repo");
+    const QString backup = staging.path() + QStringLiteral("/backup");
+    QProcess p;
+    p.setProcessChannelMode(QProcess::SeparateChannels);
+    p.start(QStringLiteral("git"), {QStringLiteral("clone"), QStringLiteral("--"), bundleFile, replacement});
+    if (!p.waitForFinished(60000)) {
+        p.kill();
+        p.waitForFinished();
+        return false;
+    }
+    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0)
+        return false;
+    if (!QDir().rename(dest, backup))
+        return false;
+    if (!QDir().rename(replacement, dest)) {
+        if (!QDir().rename(backup, dest)) {
+            // Ne jamais effacer la seule copie restante si la restauration échoue.
+            staging.setAutoRemove(false);
+            qCritical() << "Impossible de restaurer le dépôt Git, sauvegarde conservée :" << backup;
+        }
+        return false;
+    }
     emit historyChanged();
     return true;
 }

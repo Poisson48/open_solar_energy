@@ -1,0 +1,258 @@
+% ===========================================================================
+% ose-report.sty — style maison des documents Open Solar Energy
+%   * rapport final d'étude photovoltaïque
+%   * conditions générales de vente (CGV)
+% Compilation : pdflatex (voir docs/latex/build.sh)
+% ===========================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ose-report}[2026/12/08 v1.0 Style documentaire Open Solar Energy]
+
+% --- encodage, langue, polices --------------------------------------------
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage[french]{babel}
+\RequirePackage[scaled=0.92]{helvet}
+\RequirePackage{mathpazo}
+\RequirePackage{textcomp}
+\RequirePackage{microtype}
+\RequirePackage{xspace}
+
+% --- mise en page ----------------------------------------------------------
+\RequirePackage[a4paper,
+  top=2.35cm, bottom=2.25cm, left=2.05cm, right=2.05cm,
+  headheight=17pt, headsep=0.65cm, footskip=1.0cm]{geometry}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em plus 0.1em minus 0.05em}
+\linespread{1.06}
+\raggedbottom
+
+% --- couleurs de marque ----------------------------------------------------
+\RequirePackage[table]{xcolor}
+\definecolor{oseGreen}{HTML}{1A6B3C}
+\definecolor{oseGreenDark}{HTML}{11492A}
+\definecolor{oseGreenLight}{HTML}{EAF4EE}
+\definecolor{oseAmber}{HTML}{D98B1E}
+\definecolor{oseAmberLight}{HTML}{FDF4E3}
+\definecolor{oseNavy}{HTML}{1E3A5F}
+\definecolor{oseNavyLight}{HTML}{EDF1F7}
+\definecolor{oseText}{HTML}{1A2E23}
+\definecolor{oseMuted}{HTML}{5B6E64}
+\definecolor{oseLine}{HTML}{D5E0DA}
+\definecolor{oseRed}{HTML}{A93226}
+\color{oseText}
+
+% --- tableaux, listes, figures --------------------------------------------
+\RequirePackage{graphicx}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{longtable}
+\RequirePackage{multirow}
+\RequirePackage{makecell}
+\RequirePackage{array}
+\RequirePackage{colortbl}
+\RequirePackage{enumitem}
+\RequirePackage{float}
+\RequirePackage{adjustbox}
+\RequirePackage{needspace}
+\RequirePackage{lastpage}
+\RequirePackage{caption}
+\captionsetup{font={small,sf}, labelfont={bf,color=oseGreen}, labelsep=period,
+  justification=raggedright, singlelinecheck=false}
+\RequirePackage{fancyhdr}
+\RequirePackage{titlesec}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{etoolbox}
+\RequirePackage{titletoc}
+\RequirePackage{url}
+
+% --- graphiques ------------------------------------------------------------
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{shapes.geometric, arrows.meta, calc, positioning, backgrounds}
+
+% --- métadonnées (doivent être définies avant hyperref) -------------------
+\newcommand{\OseDocTitle}{Document Open Solar Energy}
+\newcommand{\OseDocAuthor}{Open Solar Energy}
+\newcommand{\OseDocSubject}{Étude photovoltaïque}
+\newcommand{\OseDocHeader}{}
+\newcommand{\OseDocFooter}{Open Solar Energy --- \OseDocTitle}
+\newcommand{\OseDocRef}{}
+\newcommand{\OseConfidential}{}
+
+% --- liens ----------------------------------------------------------------
+\RequirePackage[unicode, hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={\OseDocTitle}, pdfauthor={\OseDocAuthor},
+  pdfsubject={\OseDocSubject}, pdfkeywords={photovoltaïque, étude, devis},
+  pdfcreator={Open Solar Energy — pdflatex}
+}
+\RequirePackage{bookmark}
+
+% --- en-têtes / pieds de page ---------------------------------------------
+\fancypagestyle{ose}{%
+  \fancyhf{}%
+  \fancyhead[L]{\sffamily\scriptsize\color{oseMuted}\OseDocHeader}%
+  \fancyhead[R]{\sffamily\scriptsize\color{oseMuted}%
+    \ifdefempty{\OseDocRef}{}{\OseDocRef\ \textperiodcentered\ }%
+    page \thepage\,/\,\pageref{LastPage}}%
+  \renewcommand{\headrulewidth}{0.4pt}%
+  \renewcommand{\headrule}{\hbox to\headwidth{\color{oseLine}%
+      \leaders\hrule height \headrulewidth\hfill}}%
+  \fancyfoot[L]{\sffamily\scriptsize\color{oseMuted}\OseDocFooter}%
+  \fancyfoot[R]{\sffamily\scriptsize\color{oseMuted}\OseConfidential}%
+}
+\pagestyle{ose}
+\setlength{\footskip}{1.0cm}
+
+% --- titres ----------------------------------------------------------------
+\titleformat{\section}[block]
+  {\sffamily\Large\bfseries\color{oseGreen}}
+  {\thesection.}{0.5em}{}%
+  [{\vspace{-0.55em}\color{oseGreen!35}\rule{\linewidth}{0.8pt}}]
+\titlespacing*{\section}{0pt}{1.5em plus .3em minus .2em}{0.9em}
+\titleformat{\subsection}[block]
+  {\sffamily\large\bfseries\color{oseText}}
+  {\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{1.1em plus .2em}{0.35em}
+\titleformat{\subsubsection}[runin]
+  {\sffamily\bfseries\color{oseGreenDark}}
+  {}{0pt}{}[\ —]
+\titlespacing*{\subsubsection}{0pt}{0.7em}{0.5em}
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+
+% --- sommaire --------------------------------------------------------------
+\setcounter{tocdepth}{1}
+\addto\captionsfrench{\renewcommand{\contentsname}{Sommaire}}
+\AtBeginDocument{\renewcommand{\contentsname}{Sommaire}}
+\renewcommand{\listfigurename}{Liste des graphiques}
+\renewcommand{\listtablename}{Liste des tableaux}
+\titlecontents{section}[0pt]
+  {\addvspace{2pt}\small\sffamily\bfseries\color{oseGreen}}
+  {\thecontentslabel.\enspace}{}{\hfill\contentspage}
+\titlecontents{subsection}[1.5em]
+  {\sffamily\footnotesize\color{oseMuted}}
+  {\thecontentslabel\enspace}{}{\hfill\contentspage}
+
+% --- boîtes ----------------------------------------------------------------
+\newtcolorbox{osebox}[1][]{%
+  enhanced, breakable, colback=oseGreen!3.5, colframe=oseGreen,
+  boxrule=0.45pt, arc=2pt, left=9pt, right=9pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small\color{oseGreenDark},
+  coltitle=oseGreenDark, attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={colback=oseGreen!8, colframe=oseGreen, boxrule=0.45pt, arc=1pt},
+  title={#1}, top=10pt,
+  segmentation style={draw=oseGreen!30}
+}
+\newtcolorbox{osewarn}[1][]{%
+  enhanced, breakable, colback=oseAmber!6, colframe=oseAmber,
+  boxrule=0.5pt, arc=2pt, left=9pt, right=9pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small, coltitle=oseText,
+  attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={colback=oseAmber!20, colframe=oseAmber, boxrule=0.5pt, arc=1pt},
+  title={#1}, top=10pt
+}
+\newtcolorbox{osealert}[1][]{%
+  enhanced, breakable, colback=oseRed!4, colframe=oseRed,
+  boxrule=0.5pt, arc=2pt, left=9pt, right=9pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small, coltitle=white,
+  attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={colback=oseRed, colframe=oseRed, boxrule=0.5pt, arc=1pt},
+  title={#1}, top=10pt
+}
+\newtcolorbox{osenavy}[1][]{%
+  enhanced, breakable, colback=oseNavy!3, colframe=oseNavy,
+  boxrule=0.45pt, arc=2pt, left=9pt, right=9pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small\color{white},
+  attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={colback=oseNavy, colframe=oseNavy, boxrule=0.45pt, arc=1pt},
+  title={#1}, top=10pt
+}
+
+% --- encadrés KPI ----------------------------------------------------------
+% \osekpi{libellé}{valeur} — 3 par ligne via \hfill
+\newcommand{\osekpi}[2]{%
+  \fcolorbox{oseLine}{white}{%
+    \begin{minipage}[t]{\dimexpr0.305\linewidth-2\fboxsep-2\fboxrule\relax}
+      \centering
+      {\sffamily\scriptsize\color{oseMuted}\MakeUppercase{#1}}\par
+      \vspace{2pt}
+      {\sffamily\bfseries\large\color{oseGreen}#2}\par
+    \end{minipage}}%
+  \hfill}
+\newcommand{\osekpisep}{\par\vspace{5pt}}
+
+% --- étiquettes, badges ----------------------------------------------------
+\newcommand{\osebadge}[2]{{\sffamily\scriptsize\bfseries
+  \colorbox{#1}{\color{white}\,#2\,}}}
+\newcommand{\oseBadgeGreen}[1]{\osebadge{oseGreen}{#1}}
+\newcommand{\oseBadgeAmber}[1]{\osebadge{oseAmber}{#1}}
+\newcommand{\oseBadgeNavy}[1]{\osebadge{oseNavy}{#1}}
+\newcommand{\oseBadgeRed}[1]{\osebadge{oseRed}{#1}}
+
+% --- tableaux --------------------------------------------------------------
+\newcommand{\oseTableSetup}{%
+  \renewcommand{\arraystretch}{1.25}%
+  \rowcolors{2}{oseGreen!3}{white}%
+  \arrayrulecolor{oseLine}}
+\newenvironment{oseTable}[1]{%
+  \oseTableSetup
+  \begin{tabularx}{\linewidth}{#1}
+}{%
+  \end{tabularx}}
+\newcommand{\oseTh}[1]{{\sffamily\bfseries\small\color{white}#1}}
+\newcommand{\oseTableHeader}[1]{%
+  \rowcolor{oseGreen}\oseTh{#1}}
+\newcommand{\oseTotal}[1]{{\sffamily\bfseries\color{oseGreen}#1}}
+\newcommand{\oseMuted}[1]{{\color{oseMuted}#1}}
+\newcommand{\oseSmall}[1]{{\small #1}}
+\newcommand{\oseNote}[1]{{\sffamily\footnotesize\color{oseMuted}#1}}
+
+% --- unités / valeurs ------------------------------------------------------
+\newcommand{\Wc}{\text{Wc}\xspace}
+\newcommand{\kWh}{\text{kWh}\xspace}
+\newcommand{\kWc}{\text{kWc}\xspace}
+\newcommand{\kWp}{\text{kWp}\xspace}
+\newcommand{\kWhm}[1]{#1~\text{kWh/m\textsuperscript{2}}\xspace}
+\newcommand{\euro}[1]{#1~\texteuro}
+\newcommand{\pct}[1]{#1~\%}
+
+% --- graphiques : style commun --------------------------------------------
+\pgfplotsset{
+  oseaxis/.style={
+    width=\linewidth, height=5.4cm,
+    scale only axis,
+    axis lines=left,
+    axis line style={draw=oseLine},
+    tick style={draw=oseLine},
+    tick label style={font=\sffamily\scriptsize, color=oseMuted},
+    label style={font=\sffamily\scriptsize, color=oseMuted},
+    ymajorgrids=true, grid style={draw=oseLine!55},
+    legend style={font=\sffamily\scriptsize, draw=oseLine, fill=white,
+      fill opacity=0.9, text opacity=1, rounded corners=1pt},
+    legend cell align=left,
+  },
+  osebar/.style={
+    oseaxis, ybar, bar width=7.5pt, ymin=0,
+    enlarge x limits=0.045,
+    xtick={1,...,12},
+    xticklabels={Jan,F\'ev,Mar,Avr,Mai,Juin,Juil,Ao\^u,Sep,Oct,Nov,D\'ec},
+    xticklabel style={font=\sffamily\scriptsize, color=oseMuted},
+  },
+}
+
+% --- divers ----------------------------------------------------------------
+\newcommand{\oseSeparator}{%
+  \par\vspace{0.4em}%
+  {\color{oseLine}\rule{\linewidth}{0.4pt}}\par\vspace{0.1em}}
+\newcommand{\oseRef}[1]{{\sffamily\footnotesize\color{oseMuted}#1}}
+\newcommand{\oseSignatureRule}[1]{%
+  \par\vspace{0.4em}%
+  {\color{oseLine}\rule{#1}{0.5pt}}\par}
+\newcommand{\oseDotted}{{\color{oseMuted}\dotfill}}
+
+% listes compactes
+\setlist[itemize]{leftmargin=1.2em, itemsep=1pt, topsep=3pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=1pt, topsep=3pt, parsep=0pt}
+
+\endinput

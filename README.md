@@ -82,17 +82,11 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 - Capacité batterie **saisie par l’utilisateur** (kWh brut) ; type = paramètres DoD / η / coût
 - Matrice de couverture (heatmap PV × batterie), jours de déficit, surplus mensuel
 
-### Devis professionnel
-- Onglet **Devis** dédié avec formulaire complet
-- Informations **installateur** (société, SIRET, RGE, adresse) sauvegardées en localStorage
-- Informations **client** (nom, société, adresse, téléphone, email)
-- Descriptif **chantier** (adresse, type de toiture, surface, inclinaison, azimut)
-- Import automatique des résultats du dimensionnement (puissance, production, CO₂)
-- **7 lignes de coût éditables** : panneaux, onduleur, fixations, câblage, main d’œuvre, démarches admin, divers
-- **3 taux de TVA** : 5,5 % (amélioration énergétique), 10 % (rénovation résidentielle), 20 % (neuf/pro)
-- Remise en pourcentage, validité en jours, notes libres
-- Aperçu instantané dans la page + **impression / export PDF** (mise en page A4)
-- Numéro de devis auto-généré, bloc signature client
+### Rapport d'étude
+- Onglet **Rapport** dédié : aperçu du projet, production prévisionnelle, analyse financière, configuration du système, bilan énergétique, diagramme des pertes, émissions de CO₂, annexe PVGIS et méthodologie
+- **Infos client** (nom, adresse, téléphone, email) pré-remplies dans le rapport
+- Aperçu instantané du PDF + **export PDF** (mise en page A4)
+- Le devis et les conditions commerciales relèvent de l'installateur (hors application)
 
 ### Données météo
 - **Import Open-Meteo** : API gratuite, CORS natif, moyenne 2020–2023
@@ -103,13 +97,14 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 ### Gestion de projets
 - **Hub au démarrage** : liste des projets (démo incluse), **sans ouverture automatique**
 - **Recherche** : filtre par nom de projet, client, localisation ou date
-- **Infos client** saisies à la création (nom, adresse, téléphone, email) — pré-remplies dans le devis
-- **Projet démo complet** : Enedis 30 min synthétique cohérent, HP/HC, devis, hors-réseau
+- **Infos client** saisies à la création (nom, adresse, téléphone, email) — pré-remplies dans le rapport
+- **Projet démo complet** : Enedis 30 min synthétique cohérent, HP/HC, rapport, hors-réseau
 - **Export fichier** : chaque projet exportable en `.json` / `.zip` (avec Enedis 30 min)
 - Sauvegarde locale (localStorage), pas de serveur requis
-- Capture de 60+ champs de formulaire + localisation + météo + devis
+- Capture de 60+ champs de formulaire + localisation + météo + rapport
 - Clonage pour comparer plusieurs scénarios (orientation, technologie batterie, surface…)
 - Export / import JSON (partage entre machines)
+- **Sync USB PC ↔ téléphone** : boutons Envoyer / Récupérer, sélection granulaire (ex. diagramme solaire seul), dossier `Documents/OpenSolarEnergy/sync/` (MTP) ; Bluetooth prévu ensuite
 - Raccourci `Ctrl+S` pour sauvegarder
 
 ### Analyse horaire
@@ -117,6 +112,13 @@ L’APK est signé avec la clé de publication du projet — les versions suivan
 - Source : données Enedis 30 min importées, ou profil synthétique résidentiel
 - Simulation batterie avec SoC, taux d’autoconsommation, couverture
 - Graphiques : production PV vs consommation, SoC batterie, tableau horaire
+
+### Catalogues batteries
+- **Catalogue EVShop : 80 références** embarquées : modules 24/48 V, modules HT, packs 350–800 V
+- **Catalogue rack 19" / empilable : 20 références** LiFePO4 48 V (15S) et 51,2 V (16S), avec règles de dimensionnement (courant DC, baie, busbar), compatibilité Victron et sourcing professionnel (Rexel prioritaire, prix entreprise HT ; voir §3 de la doc)
+- Recherche par marque, tension, configuration, source, usage ; fiche détaillée avec chargeur, onduleur, BMS et protections
+- **Compatibilité panneau / onduleur / batterie** : stringing, plage MPPT, ratio DC/AC, tension et chimie batterie ; les choix incompatibles restent possibles avec un avertissement explicite (pas de blocage)
+- Données et guides complets : [`docs/CATALOGUE-BATTERIES-EVSHOP.md`](docs/CATALOGUE-BATTERIES-EVSHOP.md) · [`docs/CATALOGUE-BATTERIES-RACK-48V.md`](docs/CATALOGUE-BATTERIES-RACK-48V.md)
 
 ### Recommandation onduleurs
 - Catalogue simplifié de 13 modèles (Fronius, SMA, Huawei, Solis, Growatt, GoodWe, Victron, Enphase, APsystems)
@@ -193,8 +195,11 @@ git tag -a v2.0.6 -m "Notes affichées dans l’app avant MAJ" && git push origi
 Le workflow **Release** construit l’APK Android **et** l’AppImage Linux Qt, puis les publie sur GitHub Releases.
 Le message du tag (partie avant `---`) devient le changelog affiché dans l’app.
 
-Clé de signature Android (une fois) : `bash scripts/make-release-key.sh` puis secrets GitHub
-`ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASS`.
+Les publications exigent deux signatures :
+- L’APK est signé avec le keystore Android historique (`ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASS`). Ne pas le remplacer : Android exige le même certificat pour une mise à jour sans désinstallation. Avec ADB, utiliser `adb install -r`, jamais `adb uninstall` ni `pm clear` pour contourner un refus.
+- Chaque paquet (APK et AppImage) est accompagné d’un fichier `.sig` Ed25519. Le workflow **Release** signe avec le secret `OSE_UPDATE_SIGNING_KEY` et vérifie contre la [clé publique intégrée](packaging/update-public-key.pem). Conserver une sauvegarde hors ligne de la clé privée ; elle ne doit jamais être committée.
+
+Vérifier manuellement un téléchargement avec le [script de vérification](scripts/update-signature.sh) et le fichier `.sig` placé à côté du paquet : `bash scripts/update-signature.sh verify VERSION PAQUET` (version sans `v`). À partir du premier build intégrant la clé publique, l’app refuse toute mise à jour sans signature valide. Les versions antérieures n’effectuent pas cette vérification elles-mêmes.
 
 ### Tests
 
@@ -220,10 +225,12 @@ open_solar_energy/
 │   ├── net/           WeatherClient (Open-Meteo), NewsClient
 │   └── qml/           Hub, barre projet, onglets, dialogs
 ├── packaging/         Icônes
-├── data/              Données embarquées
+├── data/              Données embarquées + catalogues EVShop / Rexel / rack 48 V
 ├── docs/              Landing Pages + legacy-web/
+│   ├── CATALOGUE-BATTERIES-EVSHOP.md   Catalogue 80 batteries EVShop + choix chargeur/onduleur
+│   └── CATALOGUE-BATTERIES-RACK-48V.md Catalogue 20 batteries rack/empilables + règles + sourcing pro
 ├── android/           Manifest + Platform.java
-├── scripts/           build-android, build-appimage, validate-app
+├── scripts/           build, validate, scrapers catalogues EVShop / Rexel, rendu catalogue rack
 ├── tests/core/        Qt Test (math / câbles / finance)
 └── .github/workflows/ CI + Release (APK + AppImage)
 ```
@@ -238,6 +245,35 @@ open_solar_energy/
 | Production mensuelle | `E = H_tilt × Ppeak × PR_système × PR_température` |
 | PR température | `1 + γ × max(0, Tc-25)` avec γ = −0,45 %/°C (Si cristallin) |
 | ROI | `Coût / (Économies_annuelles + Revenus_injection)` |
+
+---
+
+## Mise à jour des catalogues
+
+Les deux catalogues embarqués peuvent être rafraîchis par scraping, sans écraser les données curatées :
+
+```bash
+# Les deux catalogues
+python3 scripts/update_all_catalogs.py --dry-run
+python3 scripts/update_all_catalogs.py
+
+# Batteries EVShop seulement
+python3 scripts/update_evshop_battery_catalog.py --dry-run
+
+# Matériel Rexel seulement (panneaux + onduleurs)
+python3 scripts/update_rexel_catalog.py --dry-run
+
+# Test rapide Rexel sur 2 panneaux
+python3 scripts/update_rexel_catalog.py --dry-run --limit 2 --only panels
+```
+
+- **EVShop** : met à jour prix, prix barré, stock, nom et URL ; ajoute les nouvelles références dans `À qualifier` ; marque les disparues `active: false` ; régénère `docs/CATALOGUE-BATTERIES-EVSHOP.md` et `data/evshop_batteries/catalog.csv`.
+- **Rexel** : fusionne par SKU dans `data/rexel_catalog/catalog.json`, préserve `notes`, `datasheetLocal`, `seeded` et les champs locaux, ajoute les nouveaux produits et marque les disparus `active: false`.
+- **Fiches PDF onduleurs Rexel** : `python3 scripts/download_rexel_inverter_datasheets.py --resolve-missing` télécharge les PDF dans `data/rexel_catalog/pdfs/` et met à jour l'index `inverter_datasheets.csv`.
+- **Caractéristiques électriques onduleurs** : `nice -n 19 ionice -c 3 python3 scripts/enrich_rexel_inverter_specs.py` remplit Vmax, plage MPPT, Imax, nombre de MPPT et plage batterie depuis les attributs Rexel et les PDF. Les deux scripts sont volontairement séparés pour ne pas saturer le PC.
+- **Catalogue rack 48 V** : curaté à la main (specs constructeur + offres pro), il n'est pas scrapé. Après édition de `data/rack_batteries/catalog.json` : `python3 scripts/render_rack_battery_catalog.py` régénère `docs/CATALOGUE-BATTERIES-RACK-48V.md` et le CSV ; `--check` valide le JSON et vérifie que les sorties sont à jour (utilisé en CI).
+- Un scan partiel (`--limit` / `--only`) ne désactive jamais le reste du catalogue.
+- Les fonctions réutilisables sont dans `scripts/update_evshop_battery_catalog.py` (`scrape_evshop_batteries`, `update_evshop_catalog`), `scripts/update_rexel_catalog.py` (`scrape_rexel_catalog`, `update_rexel_catalog`) et `scripts/update_all_catalogs.py` (`update_all`).
 
 ---
 

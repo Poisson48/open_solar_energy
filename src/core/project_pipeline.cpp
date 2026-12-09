@@ -7,60 +7,73 @@
 #include <QMetaType>
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace ose {
+
+namespace {
+// Ne stocker qu'un condensat des séries volumineuses dans resultsBasis.
+QString digest(const QVariant& value)
+{
+    const QByteArray json = QJsonDocument(QJsonObject::fromVariantMap(
+        {{QStringLiteral("value"), value}})).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(json, QCryptographicHash::Sha1).toHex());
+}
+
+QVariantMap selectFields(const QVariantMap& source, std::initializer_list<const char*> keys)
+{
+    QVariantMap selected;
+    for (const char* key : keys) {
+        const QString name = QString::fromLatin1(key);
+        if (source.contains(name))
+            selected.insert(name, source.value(name));
+    }
+    return selected;
+}
+} // namespace
 
 ProjectPipeline::ProjectPipeline(QObject* parent) : QObject(parent) {}
 
 QVariantMap ProjectPipeline::fingerprintParts(const QVariantMap& project) const
 {
     const QVariantMap loc = project.value(QStringLiteral("location")).toMap();
-    const QVariantMap weatherMeta = project.value(QStringLiteral("weatherMeta")).toMap();
-    const QVariantList weather = project.value(QStringLiteral("weatherData")).toList();
     const QVariantMap site = project.value(QStringLiteral("siteSurvey")).toMap();
     const QVariantMap form = project.value(QStringLiteral("formState")).toMap();
-    double ghi0 = 0;
-    if (!weather.isEmpty())
-        ghi0 = weather.first().toMap().value(QStringLiteral("GHI")).toDouble();
-
-    const QString locName = loc.value(QStringLiteral("name")).toString();
-    const QString locKey = QStringLiteral("%1|%2|%3")
-                               .arg(locName)
-                               .arg(loc.value(QStringLiteral("lat")).toDouble(), 0, 'f', 4)
-                               .arg(loc.value(QStringLiteral("lon")).toDouble(), 0, 'f', 4);
+    const QVariantMap enedis = project.value(QStringLiteral("enedisImport")).toMap();
 
     return {
+        // Le changement de schéma invalide aussi les empreintes des anciennes versions.
+        {QStringLiteral("schema"), 5},
         {QStringLiteral("installType"), project.value(QStringLiteral("installType")).toString()},
-        {QStringLiteral("location"), locKey},
-        {QStringLiteral("weather"),
-         QStringLiteral("%1|n=%2|ghi0=%3")
-             .arg(weatherMeta.value(QStringLiteral("source")).toString())
-             .arg(weather.size())
-             .arg(ghi0, 0, 'f', 1)},
-        {QStringLiteral("shade"),
-         QStringLiteral("%1|h=%2")
-             .arg(site.value(QStringLiteral("annualLossPct")).toDouble(), 0, 'f', 2)
-             .arg(site.value(QStringLiteral("points")).toList().size())},
+        {QStringLiteral("location"), selectFields(loc, {"name", "lat", "lon"})},
+        {QStringLiteral("weather"), digest(project.value(QStringLiteral("weatherData")).toList())},
+        {QStringLiteral("shade"), digest(selectFields(site, {"points", "obstacles", "monthlyLoss",
+                                                            "annualLossPct", "halfHourlyKeep"}))},
         {QStringLiteral("monthlyKwh"),
          QString::fromUtf8(
              QJsonDocument(QJsonArray::fromVariantList(project.value(QStringLiteral("monthlyKwh")).toList()))
                  .toJson(QJsonDocument::Compact))},
         {QStringLiteral("tilt"), form.value(QStringLiteral("tilt")).toDouble()},
         {QStringLiteral("azimuth"), form.value(QStringLiteral("azimuth")).toDouble()},
+        {QStringLiteral("panelId"), form.value(QStringLiteral("panelId")).toString()},
+        {QStringLiteral("panelCount"), form.value(QStringLiteral("panelCount")).toInt()},
+        {QStringLiteral("inverterId"), form.value(QStringLiteral("inverterId")).toString()},
+        {QStringLiteral("batteryId"), form.value(QStringLiteral("batteryId")).toString()},
         {QStringLiteral("battKwh"), form.value(QStringLiteral("battKwh")).toDouble()},
         {QStringLiteral("strategy"), form.value(QStringLiteral("strategy")).toString()},
         {QStringLiteral("annualKwh"), form.value(QStringLiteral("annualKwh")).toDouble()},
         {QStringLiteral("energyMode"),
-         form.value(QStringLiteral("energyMode"), QStringLiteral("fast")).toString()},
-        {QStringLiteral("hourlyWeather"),
-         [&]() {
-             const QVariantMap h = project.value(QStringLiteral("hourlyWeatherData")).toMap();
-             return QStringLiteral("%1|n=%2|y=%3")
-                 .arg(h.value(QStringLiteral("source")).toString())
-                 .arg(h.value(QStringLiteral("nHours"), h.value(QStringLiteral("ghi")).toList().size())
-                          .toInt())
-                 .arg(h.value(QStringLiteral("year")).toInt());
-         }()},
+         form.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString()},
+        {QStringLiteral("hourlyWeather"), digest(project.value(QStringLiteral("hourlyWeatherData")).toMap())},
+        {QStringLiteral("loadProfile"), digest(selectFields(enedis, {"halfHourly", "halfHourlyProfile",
+                                                                    "loadDayKwh", "loadNightKwh"}))},
+        // Liste explicite : formState contient aussi des suggestions et valeurs de sortie.
+        {QStringLiteral("simulation"), selectFields(form, {"Ppeak", "panelWp", "panelArea", "losses",
+            "battDod", "dod", "dayShare", "loadDayKwh", "loadNightKwh", "dailyWh",
+            "coverageTarget", "offgridCoverageTarget", "limitMode", "roofArea", "fixedPpeak", "offgridMode",
+            "maxDeficitDaysPct", "thermal", "useInverterModel", "pacNom", "etaEuro", "mountU", "wind"})},
+        {QStringLiteral("finance"), selectFields(form, {"systemCost", "costPerKwc", "priceBase",
+            "priceHp", "priceHc", "gridKwhPrice", "injectionPrice", "tariff", "subscription", "electricityIncreasePct"})},
         {QStringLiteral("lossTree"),
          QString::fromUtf8(
              QJsonDocument(QJsonObject::fromVariantMap(form.value(QStringLiteral("lossTree")).toMap()))
@@ -108,6 +121,7 @@ QVariantMap ProjectPipeline::staleDiagnosis(const QVariantMap& project) const
         if (saved.value(key) != cur.value(key))
             changes.append(label);
     };
+    addIf(QStringLiteral("schema"), QStringLiteral("version du moteur de calcul"));
     addIf(QStringLiteral("installType"), QStringLiteral("type d’installation"));
     addIf(QStringLiteral("location"), QStringLiteral("lieu"));
     addIf(QStringLiteral("weather"), QStringLiteral("météo"));
@@ -115,12 +129,19 @@ QVariantMap ProjectPipeline::staleDiagnosis(const QVariantMap& project) const
     addIf(QStringLiteral("monthlyKwh"), QStringLiteral("consommation mensuelle"));
     addIf(QStringLiteral("tilt"), QStringLiteral("inclinaison"));
     addIf(QStringLiteral("azimuth"), QStringLiteral("azimut"));
+    addIf(QStringLiteral("panelId"), QStringLiteral("panneau"));
+    addIf(QStringLiteral("panelCount"), QStringLiteral("nombre de panneaux"));
+    addIf(QStringLiteral("inverterId"), QStringLiteral("onduleur"));
+    addIf(QStringLiteral("batteryId"), QStringLiteral("batterie sélectionnée"));
     addIf(QStringLiteral("battKwh"), QStringLiteral("batterie"));
     addIf(QStringLiteral("strategy"), QStringLiteral("stratégie de dimensionnement"));
     addIf(QStringLiteral("annualKwh"), QStringLiteral("conso annuelle"));
-    addIf(QStringLiteral("energyMode"), QStringLiteral("mode énergie (rapide/étude)"));
-    addIf(QStringLiteral("hourlyWeather"), QStringLiteral("météo horaire TMY"));
+    addIf(QStringLiteral("energyMode"), QStringLiteral("mode énergie (horaire)"));
+    addIf(QStringLiteral("hourlyWeather"), QStringLiteral("météo horaire"));
     addIf(QStringLiteral("lossTree"), QStringLiteral("arbre de pertes"));
+    addIf(QStringLiteral("simulation"), QStringLiteral("paramètres de simulation"));
+    addIf(QStringLiteral("finance"), QStringLiteral("coûts et tarifs"));
+    addIf(QStringLiteral("loadProfile"), QStringLiteral("profil de consommation"));
 
     if (changes.isEmpty()) {
         if (project.value(QStringLiteral("resultsFingerprint")).toString().isEmpty())
@@ -133,7 +154,10 @@ QVariantMap ProjectPipeline::staleDiagnosis(const QVariantMap& project) const
     const bool hasSizing = project.contains(QStringLiteral("sizingResult"));
     const bool hasOff = project.contains(QStringLiteral("offgridResult"));
     const bool hasGrid = project.contains(QStringLiteral("gridResult"));
-    const bool hasWeather = !project.value(QStringLiteral("weatherData")).toList().isEmpty();
+    const auto form = project.value(QStringLiteral("formState")).toMap();
+    const bool hasWeather = !project.value(QStringLiteral("weatherData")).toList().isEmpty()
+        || (form.value(QStringLiteral("energyMode"), QStringLiteral("study")).toString() == QLatin1String("study")
+            && !project.value(QStringLiteral("hourlyWeatherData")).toMap().isEmpty());
 
     QVariantList actions;
     auto pushAction = [&](const QString& tab, const QString& label) {
@@ -217,103 +241,7 @@ int ProjectPipeline::estimatePanelCount(double Ppeak, double panelWp) const
     return std::max(1, int(std::lround(Ppeak * 1000.0 / panelWp)));
 }
 
-QVariantList ProjectPipeline::buildQuoteLines(const QVariantMap& project) const
-{
-    const QVariantMap form = project.value(QStringLiteral("formState")).toMap();
-    const QVariantMap sizing = project.value(QStringLiteral("sizingResult")).toMap()
-                                   .value(QStringLiteral("best")).toMap();
-    const QVariantMap off = project.value(QStringLiteral("offgridResult")).toMap()
-                                .value(QStringLiteral("best")).toMap();
-    const QVariantMap grid = project.value(QStringLiteral("gridResult")).toMap();
-
-    const double ppeak = form.value(QStringLiteral("Ppeak"),
-                                    sizing.value(QStringLiteral("Ppeak"),
-                                                 off.value(QStringLiteral("Ppeak"), 3))).toDouble();
-    double cost = form.value(QStringLiteral("systemCost")).toDouble();
-    if (cost <= 0)
-        cost = sizing.value(QStringLiteral("systemCost")).toDouble();
-    if (cost <= 0)
-        cost = off.value(QStringLiteral("cost")).toDouble();
-    if (cost <= 0)
-        cost = ppeak * 1200.0;
-
-    const double batt = form.value(QStringLiteral("battKwh"),
-                                   off.value(QStringLiteral("battKwh"), 0)).toDouble();
-    const double panelWp = form.value(QStringLiteral("panelWp"), 400).toDouble();
-    const int nPanels = estimatePanelCount(ppeak, panelWp);
-    const QString panelModel = form.value(QStringLiteral("panelModel"),
-                                          QStringLiteral("Modules PV")).toString();
-    const QString invModel = form.value(QStringLiteral("inverterModel"),
-                                        QStringLiteral("Onduleur")).toString();
-
-    const double eAnnual = grid.value(QStringLiteral("E_annual"),
-                                      sizing.value(QStringLiteral("E_annual"), 0)).toDouble();
-
-    const double modules = cost * 0.52;
-    const double inverter = cost * 0.18;
-    const double structure = cost * 0.12;
-    const double labor = cost * 0.13;
-    const double misc = cost - modules - inverter - structure - labor;
-
-    QVariantList lines;
-    lines.append(QVariantMap{
-        {QStringLiteral("label"),
-         QStringLiteral("%1 × %2 Wc (%3 kWc)")
-             .arg(nPanels)
-             .arg(int(panelWp))
-             .arg(ppeak, 0, 'f', 1)},
-        {QStringLiteral("amount"), std::round(modules * 100) / 100},
-        {QStringLiteral("qty"), nPanels},
-        {QStringLiteral("unit"), panelModel},
-    });
-    lines.append(QVariantMap{
-        {QStringLiteral("label"), invModel},
-        {QStringLiteral("amount"), std::round(inverter * 100) / 100},
-        {QStringLiteral("qty"), 1},
-    });
-    if (batt > 0) {
-        lines.append(QVariantMap{
-            {QStringLiteral("label"), QStringLiteral("Stockage %1 kWh").arg(batt)},
-            {QStringLiteral("amount"), std::round(batt * 400 * 100) / 100},
-            {QStringLiteral("qty"), 1},
-        });
-    }
-    lines.append(QVariantMap{
-        {QStringLiteral("label"), QStringLiteral("Structure + câblage DC/AC")},
-        {QStringLiteral("amount"), std::round(structure * 100) / 100},
-    });
-    lines.append(QVariantMap{
-        {QStringLiteral("label"), QStringLiteral("Main d'œuvre pose & mise en service")},
-        {QStringLiteral("amount"), std::round(labor * 100) / 100},
-    });
-    if (misc > 10) {
-        lines.append(QVariantMap{
-            {QStringLiteral("label"), QStringLiteral("Divers / frais de dossier")},
-            {QStringLiteral("amount"), std::round(misc * 100) / 100},
-        });
-    }
-    if (eAnnual > 0) {
-        lines.append(QVariantMap{
-            {QStringLiteral("label"),
-             QStringLiteral("Annexe — production estimée %1 kWh/an").arg(int(eAnnual))},
-            {QStringLiteral("amount"), 0},
-            {QStringLiteral("note"), true},
-        });
-    }
-    const QVariantMap site = project.value(QStringLiteral("siteSurvey")).toMap();
-    const double shade = site.value(QStringLiteral("annualLossPct")).toDouble();
-    if (shade > 0.1) {
-        lines.append(QVariantMap{
-            {QStringLiteral("label"),
-             QStringLiteral("Annexe — ombrage site %1 % perte beam").arg(shade, 0, 'f', 1)},
-            {QStringLiteral("amount"), 0},
-            {QStringLiteral("note"), true},
-        });
-    }
-    return lines;
-}
-
-QVariantMap ProjectPipeline::buildQuoteMeta(const QVariantMap& project) const
+QVariantMap ProjectPipeline::buildReportMeta(const QVariantMap& project) const
 {
     const QVariantMap loc = project.value(QStringLiteral("location")).toMap();
     const QVariantMap form = project.value(QStringLiteral("formState")).toMap();

@@ -1,4 +1,8 @@
 #include "catalog_store.h"
+#include "core/inverter.h"
+
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <QDateTime>
 #include <QDir>
@@ -8,9 +12,11 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ose {
 namespace {
@@ -23,9 +29,60 @@ QString makeId(const QString& prefix)
         .arg(QRandomGenerator::global()->bounded(0x10000), 4, 16, QLatin1Char('0'));
 }
 
+QVariantList mergeInverterSnapshots(const QJsonArray& user, const QJsonArray& catalog)
+{
+    QVariantList out;
+    out.reserve(user.size() + catalog.size());
+    for (const QJsonValue& value : user)
+        out.append(value.toObject().toVariantMap());
+    for (const QJsonValue& value : catalog)
+        out.append(value.toObject().toVariantMap());
+    std::sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
+        const QVariantMap ma = a.toMap();
+        const QVariantMap mb = b.toMap();
+        const bool au = ma.value(QStringLiteral("source")).toString() == QLatin1String("rexel");
+        const bool bu = mb.value(QStringLiteral("source")).toString() == QLatin1String("rexel");
+        if (au != bu)
+            return !au;
+        auto pnom = [](const QVariantMap& m) {
+            const double p = m.value(QStringLiteral("pnom")).toDouble();
+            return p > 0 ? p : m.value(QStringLiteral("pac")).toDouble();
+        };
+        const double pa = pnom(ma), pb = pnom(mb);
+        if (pa != pb)
+            return pa > pb;
+        return QStringLiteral("%1 %2")
+                   .arg(ma.value(QStringLiteral("brand")).toString(), ma.value(QStringLiteral("model")).toString())
+             < QStringLiteral("%1 %2")
+                   .arg(mb.value(QStringLiteral("brand")).toString(), mb.value(QStringLiteral("model")).toString());
+    });
+    return out;
+}
+
+QVariantMap findInSnapshots(const QJsonArray& first, const QJsonArray& second, const QString& id)
+{
+    if (id.isEmpty())
+        return {};
+    for (const QJsonArray* array : {&first, &second}) {
+        for (const QJsonValue& value : *array) {
+            const QJsonObject object = value.toObject();
+            if (object.value(QStringLiteral("id")).toString() == id)
+                return object.toVariantMap();
+        }
+    }
+    return {};
+}
+
 } // namespace
 
-CatalogStore::CatalogStore(QObject* parent) : QObject(parent) {}
+CatalogStore::CatalogStore(QObject* parent) : QObject(parent)
+{
+    // QML sequence properties call their getter again for each indexed access.
+    // Invalidate before any external observer can read the changed catalog.
+    connect(this, &CatalogStore::panelsChanged, this, [this] { m_panelsCache.reset(); });
+    connect(this, &CatalogStore::invertersChanged, this, [this] { m_invertersCache.reset(); });
+    connect(this, &CatalogStore::batteriesChanged, this, [this] { m_batteriesCache.reset(); });
+}
 
 QString CatalogStore::panelsPath() const
 {
@@ -190,6 +247,9 @@ void CatalogStore::loadBundledRexel()
     const QJsonObject root = doc.object();
     for (const QJsonValue& v : root.value(QStringLiteral("panels")).toArray()) {
         const QJsonObject raw = v.toObject();
+        if (raw.value(QStringLiteral("active")).isBool()
+            && !raw.value(QStringLiteral("active")).toBool())
+            continue;
         if (raw.value(QStringLiteral("wp")).toDouble() <= 0)
             continue;
         QJsonObject p = normalizePanel(raw);
@@ -201,6 +261,9 @@ void CatalogStore::loadBundledRexel()
     }
     for (const QJsonValue& v : root.value(QStringLiteral("inverters")).toArray()) {
         const QJsonObject raw = v.toObject();
+        if (raw.value(QStringLiteral("active")).isBool()
+            && !raw.value(QStringLiteral("active")).toBool())
+            continue;
         if (!isRealInverter(raw))
             continue;
         QJsonObject inv = normalizeInverter(raw);
@@ -209,6 +272,122 @@ void CatalogStore::loadBundledRexel()
         if (!inv.contains(QStringLiteral("notes")))
             inv.insert(QStringLiteral("notes"), QStringLiteral("Catalogue Rexel"));
         m_catalogInverters.append(inv);
+    }
+}
+
+QJsonObject CatalogStore::normalizeRackBattery(const QJsonObject& raw)
+{
+    QJsonObject o = raw;
+    if (o.value(QStringLiteral("id")).toString().isEmpty()) {
+        QString slug = QStringLiteral("%1_%2")
+                           .arg(o.value(QStringLiteral("brand")).toString(),
+                                o.value(QStringLiteral("model")).toString())
+                           .toLower();
+        slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), QStringLiteral("_"));
+        o.insert(QStringLiteral("id"), QStringLiteral("rack_") + slug);
+    }
+    o.insert(QStringLiteral("source"), QStringLiteral("rack"));
+
+    if (!o.contains(QStringLiteral("energy_usable_kwh"))) {
+        const double kwh = o.value(QStringLiteral("energy_kwh")).toDouble();
+        const double dod = o.value(QStringLiteral("dod_pct")).toDouble();
+        if (kwh > 0.0 && dod > 0.0)
+            o.insert(QStringLiteral("energy_usable_kwh"),
+                     std::round(kwh * dod / 100.0 * 100.0) / 100.0);
+    }
+
+    // Meilleure offre chiffrée : HT d'abord, sinon TTC, au prix le plus bas.
+    const QJsonArray offers = o.value(QStringLiteral("sourcing")).toObject()
+                                  .value(QStringLiteral("offres")).toArray();
+    QJsonObject bestHt, bestTtc, firstWithUrl;
+    auto better = [](const QJsonObject& candidate, const QJsonObject& current) {
+        if (current.isEmpty())
+            return true;
+        return candidate.value(QStringLiteral("prix_eur")).toDouble()
+               < current.value(QStringLiteral("prix_eur")).toDouble();
+    };
+    for (const QJsonValue& v : offers) {
+        const QJsonObject offer = v.toObject();
+        if (firstWithUrl.isEmpty()
+            && !offer.value(QStringLiteral("url")).toString().isEmpty())
+            firstWithUrl = offer;
+        const double price = offer.value(QStringLiteral("prix_eur")).toDouble();
+        if (price <= 0.0)
+            continue;
+        const QString type = offer.value(QStringLiteral("type_prix")).toString();
+        if (type == QLatin1String("HT")) {
+            if (better(offer, bestHt))
+                bestHt = offer;
+        } else if (type == QLatin1String("TTC")) {
+            if (better(offer, bestTtc))
+                bestTtc = offer;
+        }
+    }
+    const QJsonObject best = !bestHt.isEmpty() ? bestHt : bestTtc;
+    const double price = best.value(QStringLiteral("prix_eur")).toDouble();
+    if (price > 0.0) {
+        o.insert(QStringLiteral("price_eur"), price);
+        o.insert(QStringLiteral("price_type"), best.value(QStringLiteral("type_prix")));
+        o.insert(QStringLiteral("price_source"), best.value(QStringLiteral("fournisseur")));
+        o.insert(QStringLiteral("url"), best.value(QStringLiteral("url")));
+        const double kwh = o.value(QStringLiteral("energy_kwh")).toDouble();
+        if (kwh > 0.0)
+            o.insert(QStringLiteral("eur_per_kwh"), std::round(price / kwh * 10.0) / 10.0);
+        const double usable = o.value(QStringLiteral("energy_usable_kwh")).toDouble();
+        if (usable > 0.0)
+            o.insert(QStringLiteral("eur_per_kwh_usable"),
+                     std::round(price / usable * 10.0) / 10.0);
+    } else if (!firstWithUrl.isEmpty()) {
+        o.insert(QStringLiteral("url"), firstWithUrl.value(QStringLiteral("url")));
+    }
+    const QString dispo = best.value(QStringLiteral("disponibilite")).toString();
+    o.insert(QStringLiteral("stock_status"),
+             dispo.isEmpty()
+                 ? (price > 0.0 ? QStringLiteral("prix pro relevé") : QStringLiteral("sur devis"))
+                 : dispo);
+    o.insert(QStringLiteral("offres_count"), offers.size());
+
+    QStringList protocols;
+    for (const QJsonValue& v : o.value(QStringLiteral("bus_protocols")).toArray())
+        protocols << v.toString();
+    if (!protocols.isEmpty())
+        o.insert(QStringLiteral("bus_protocols_label"), protocols.join(QStringLiteral(" / ")));
+    return o;
+}
+
+void CatalogStore::loadBundledBatteries()
+{
+    m_catalogBatteries = QJsonArray{};
+    struct Bundle {
+        QString path;
+        QString source;
+        bool rack;
+    };
+    const QList<Bundle> bundles = {
+        {QStringLiteral(":/data/evshop_batteries/catalog.json"),
+         QStringLiteral("evshop"), false},
+        {QStringLiteral(":/data/rack_batteries/catalog.json"),
+         QStringLiteral("rack"), true},
+    };
+    for (const Bundle& bundle : bundles) {
+        QFile f(bundle.path);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        if (!doc.isObject())
+            continue;
+        const QJsonArray items = doc.object().value(QStringLiteral("items")).toArray();
+        for (const QJsonValue& v : items) {
+            QJsonObject o = bundle.rack ? normalizeRackBattery(v.toObject()) : v.toObject();
+            if (o.value(QStringLiteral("active")).isBool()
+                && !o.value(QStringLiteral("active")).toBool())
+                continue;
+            if (o.value(QStringLiteral("name")).toString().isEmpty())
+                continue;
+            if (!bundle.rack)
+                o.insert(QStringLiteral("source"), bundle.source);
+            m_catalogBatteries.append(o);
+        }
     }
 }
 
@@ -389,11 +568,13 @@ void CatalogStore::load()
     m_userInverters = cleanI;
 
     loadBundledRexel();
+    loadBundledBatteries();
     ensureDemoSeeds();
     writeArray(panelsPath(), m_userPanels);
     writeArray(invertersPath(), m_userInverters);
     emit panelsChanged();
     emit invertersChanged();
+    emit batteriesChanged();
 }
 
 void CatalogStore::seedDefaults()
@@ -401,8 +582,11 @@ void CatalogStore::seedDefaults()
     ensureDemoSeeds();
     if (m_catalogPanels.isEmpty())
         loadBundledRexel();
+    if (m_catalogBatteries.isEmpty())
+        loadBundledBatteries();
     emit panelsChanged();
     emit invertersChanged();
+    emit batteriesChanged();
 }
 
 QVariantList CatalogStore::mergePanels() const
@@ -431,38 +615,198 @@ QVariantList CatalogStore::mergePanels() const
 
 QVariantList CatalogStore::mergeInverters() const
 {
+    return mergeInverterSnapshots(m_userInverters, m_catalogInverters);
+}
+
+int CatalogStore::inverterChoicesAsync(const QString& panelId, const QString& batteryId,
+                                       double panelCount, double ppeak, double batteryKwh,
+                                       bool showAll, const QString& selectedId)
+{
+    return startInverterChoices(panelId, batteryId, panelCount, ppeak, batteryKwh, showAll, selectedId, false);
+}
+
+int CatalogStore::sizingInverterChoicesAsync(const QString& panelId, const QString& batteryId,
+                                             double panelCount, double batteryKwh, bool showAll)
+{
+    return startInverterChoices(panelId, batteryId, panelCount, 0, batteryKwh, showAll, {}, true);
+}
+
+int CatalogStore::startInverterChoices(const QString& panelId, const QString& batteryId,
+                                       double panelCount, double ppeak, double batteryKwh,
+                                       bool showAll, const QString& selectedId, bool sizing)
+{
+    m_inverterChoicesRequest = m_inverterChoicesRequest == std::numeric_limits<int>::max()
+                                   ? 1 : m_inverterChoicesRequest + 1;
+    const int request = m_inverterChoicesRequest;
+    const auto epoch = sizing ? m_sizingInverterChoicesEpoch : m_inverterChoicesEpoch;
+    const quint64 generation = ++*epoch;
+    const QJsonArray userPanels = m_userPanels, panels = m_catalogPanels;
+    const QJsonArray batteries = m_catalogBatteries;
+    const QJsonArray userInverters = m_userInverters, inverters = m_catalogInverters;
+    auto* watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher, request, epoch, generation] {
+        QVariantList result;
+        QString error;
+        try {
+            result = watcher->result();
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+        } catch (...) {
+            error = QStringLiteral("Erreur lors de la vérification des onduleurs.");
+        }
+        watcher->deleteLater();
+        if (epoch->load() == generation)
+            emit inverterChoicesReady(request, result, error);
+    });
+    watcher->setFuture(QtConcurrent::run([=] {
+        QVariantList result{QVariantMap{{QStringLiteral("label"), sizing ? QStringLiteral("— Aucun —")
+                                                                         : QStringLiteral("Générique 5 kVA")},
+                                        {QStringLiteral("value"), QString()}}};
+        if (epoch->load() != generation)
+            return result;
+        const QVariantMap panel = findInSnapshots(userPanels, panels, panelId);
+        const QVariantMap battery = findInSnapshots(batteries, {}, batteryId);
+        const bool hasContext = !panel.value(QStringLiteral("id")).toString().isEmpty()
+                                || !battery.value(QStringLiteral("id")).toString().isEmpty();
+        double power = panel.value(QStringLiteral("pmax")).toDouble();
+        if (power == 0) power = panel.value(QStringLiteral("wp")).toDouble();
+        if (power == 0) power = 400;
+        const double count = sizing ? std::max(1.0, std::round(panelCount))
+            : panelCount > 0 ? panelCount : std::max(1.0, std::round((ppeak != 0 ? ppeak : 3) * 1000 / power));
+        const int n = std::isfinite(count) && count > 0 && count <= std::numeric_limits<int>::max()
+                          ? int(count) : 0;
+        const double kwh = (sizing || batteryKwh != 0) ? batteryKwh : battery.value(QStringLiteral("energy_kwh")).toDouble();
+        const QVariantList sorted = mergeInverterSnapshots(userInverters, inverters);
+        InverterSizing checker;
+        for (qsizetype i = 0; i < sorted.size(); ++i) {
+            if (epoch->load() != generation)
+                return QVariantList{};
+            const QVariantMap inv = sorted.at(i).toMap();
+            const bool selected = !selectedId.isEmpty()
+                                  && inv.value(QStringLiteral("id")).toString() == selectedId;
+            if (i >= 400 && !selected)
+                continue;
+            QString badge;
+            if (hasContext) {
+                const QString status = checker.checkCompatibility(panel, inv, battery, n, kwh)
+                                           .value(QStringLiteral("status")).toString();
+                if (status == QLatin1String("danger") && !showAll && !selected)
+                    continue;
+                badge = status == QLatin1String("danger") ? QStringLiteral("⛔ ")
+                      : status == QLatin1String("warning") ? QStringLiteral("⚠️ ") : QStringLiteral("✅ ");
+            }
+            QString brand = inv.value(QStringLiteral("brand")).toString();
+            const QVariant pac = inv.value(QStringLiteral("pac"));
+            const QVariant pnom = inv.value(QStringLiteral("pnom"));
+            QString powerLabel = (pac.toDouble() != 0 ? pac : pnom).toString();
+            QString suffix;
+            if (sizing) {
+                if (brand.isEmpty()) brand = inv.value(QStringLiteral("fabricant")).toString();
+                if (pac.toDouble() == 0 && pnom.toDouble() == 0) powerLabel = QStringLiteral("?");
+                const QString type = inv.value(QStringLiteral("type")).toString();
+                suffix = QStringLiteral(" · ") + (type == QLatin1String("hybrid") ? QStringLiteral("hybride")
+                    : type == QLatin1String("micro") ? QStringLiteral("micro") : QStringLiteral("string"));
+            }
+            result.append(QVariantMap{{QStringLiteral("label"), badge + brand + QLatin1Char(' ')
+                                      + inv.value(QStringLiteral("model")).toString() + QStringLiteral(" · ")
+                                      + powerLabel + QStringLiteral(" kW") + suffix},
+                                     {QStringLiteral("value"), inv.value(QStringLiteral("id"))}});
+        }
+        return result;
+    }));
+    return request;
+}
+
+int CatalogStore::recommendInverterAsync(double ppeak)
+{
+    m_inverterRecommendationRequest = m_inverterRecommendationRequest == std::numeric_limits<int>::max()
+                                          ? 1 : m_inverterRecommendationRequest + 1;
+    const int request = m_inverterRecommendationRequest;
+    const auto epoch = m_inverterRecommendationEpoch;
+    const quint64 generation = ++*epoch;
+    const QJsonArray user = m_userInverters, catalog = m_catalogInverters;
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, epoch, generation, request] {
+        QVariantMap result;
+        QString error;
+        try {
+            result = watcher->result();
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+        } catch (...) {
+            error = QStringLiteral("Erreur lors de la recherche d’un onduleur.");
+        }
+        watcher->deleteLater();
+        if (epoch->load() == generation)
+            emit inverterRecommendationReady(request, result, error);
+    });
+    watcher->setFuture(QtConcurrent::run([user, catalog, ppeak, epoch, generation] {
+        QVariantMap best;
+        double bestDiff = 1e9;
+        // Le même ordre que Catalog.inverters conserve le comportement en cas d'égalité.
+        const QVariantList sorted = mergeInverterSnapshots(user, catalog);
+        for (const QVariant& value : sorted) {
+            if (epoch->load() != generation)
+                return QVariantMap{};
+            const QVariantMap inv = value.toMap();
+            double pac = inv.value(QStringLiteral("pac")).toDouble();
+            if (pac == 0)
+                pac = inv.value(QStringLiteral("pacKw")).toDouble();
+            if (pac <= 0)
+                continue;
+            const double diff = std::abs(pac - ppeak);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = inv;
+            }
+        }
+        return best;
+    }));
+    return request;
+}
+
+void CatalogStore::cancelInverterRecommendation()
+{
+    ++*m_inverterRecommendationEpoch;
+}
+
+QVariantList CatalogStore::panels() const
+{
+    if (!m_panelsCache)
+        m_panelsCache = mergePanels();
+    return *m_panelsCache;
+}
+
+QVariantList CatalogStore::inverters() const
+{
+    if (!m_invertersCache)
+        m_invertersCache = mergeInverters();
+    return *m_invertersCache;
+}
+
+QVariantList CatalogStore::batteries() const
+{
+    if (m_batteriesCache)
+        return *m_batteriesCache;
     QVariantList out;
-    for (const QJsonValue& v : m_userInverters)
-        out.append(v.toObject().toVariantMap());
-    for (const QJsonValue& v : m_catalogInverters)
+    out.reserve(m_catalogBatteries.size());
+    for (const QJsonValue& v : m_catalogBatteries)
         out.append(v.toObject().toVariantMap());
     std::sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
         const QVariantMap ma = a.toMap();
         const QVariantMap mb = b.toMap();
-        const bool au = ma.value(QStringLiteral("source")).toString() == QLatin1String("rexel");
-        const bool bu = mb.value(QStringLiteral("source")).toString() == QLatin1String("rexel");
-        if (au != bu)
-            return !au;
-        auto pnom = [](const QVariantMap& m) {
-            const double p = m.value(QStringLiteral("pnom")).toDouble();
-            return p > 0 ? p : m.value(QStringLiteral("pac")).toDouble();
-        };
-        const double pa = pnom(ma);
-        const double pb = pnom(mb);
-        if (pa != pb)
-            return pa > pb;
-        return QStringLiteral("%1 %2")
-                   .arg(ma.value(QStringLiteral("brand")).toString(),
-                        ma.value(QStringLiteral("model")).toString())
-            < QStringLiteral("%1 %2")
-                   .arg(mb.value(QStringLiteral("brand")).toString(),
-                        mb.value(QStringLiteral("model")).toString());
+        const double pa = ma.value(QStringLiteral("eur_per_kwh")).toDouble();
+        const double pb = mb.value(QStringLiteral("eur_per_kwh")).toDouble();
+        const double sa = pa > 0.0 ? pa : 1e9;
+        const double sb = pb > 0.0 ? pb : 1e9;
+        if (sa != sb)
+            return sa < sb;
+        return ma.value(QStringLiteral("name")).toString()
+            < mb.value(QStringLiteral("name")).toString();
     });
-    return out;
+    m_batteriesCache = std::move(out);
+    return *m_batteriesCache;
 }
-
-QVariantList CatalogStore::panels() const { return mergePanels(); }
-QVariantList CatalogStore::inverters() const { return mergeInverters(); }
 
 bool CatalogStore::matchTokens(const QString& hay, const QString& query)
 {
@@ -518,6 +862,51 @@ QVariantList CatalogStore::searchInverters(const QString& query) const
                                      i.value(QStringLiteral("id")).toString());
         if (matchTokens(hay, query))
             out.append(i);
+    }
+    return out;
+}
+
+QVariantList CatalogStore::searchBatteries(const QString& query) const
+{
+    QVariantList out;
+    for (const QVariant& v : batteries()) {
+        const QVariantMap b = v.toMap();
+        QStringList notes;
+        for (const QVariant& n : b.value(QStringLiteral("notes")).toList())
+            notes << n.toString();
+        QStringList protocols;
+        for (const QVariant& p : b.value(QStringLiteral("bus_protocols")).toList())
+            protocols << p.toString();
+        QStringList suppliers;
+        const QVariantMap sourcing = b.value(QStringLiteral("sourcing")).toMap();
+        for (const QVariant& offer : sourcing.value(QStringLiteral("offres")).toList()) {
+            const QVariantMap om = offer.toMap();
+            suppliers << om.value(QStringLiteral("fournisseur")).toString()
+                      << om.value(QStringLiteral("note")).toString();
+        }
+        const QString hay = QStringList{
+            b.value(QStringLiteral("name")).toString(),
+            b.value(QStringLiteral("brand")).toString(),
+            b.value(QStringLiteral("model")).toString(),
+            b.value(QStringLiteral("family")).toString(),
+            b.value(QStringLiteral("form")).toString(),
+            b.value(QStringLiteral("chemistry")).toString(),
+            b.value(QStringLiteral("configuration")).toString(),
+            b.value(QStringLiteral("architecture")).toString(),
+            b.value(QStringLiteral("verdict")).toString(),
+            b.value(QStringLiteral("charger")).toString(),
+            b.value(QStringLiteral("inverter")).toString(),
+            b.value(QStringLiteral("battery_emulator")).toString(),
+            b.value(QStringLiteral("topology")).toString(),
+            b.value(QStringLiteral("victron_compat")).toString(),
+            b.value(QStringLiteral("price_type")).toString(),
+            b.value(QStringLiteral("price_source")).toString(),
+            protocols.join(QLatin1Char(' ')),
+            suppliers.join(QLatin1Char(' ')),
+            notes.join(QLatin1Char(' ')),
+        }.join(QLatin1Char(' '));
+        if (matchTokens(hay, query))
+            out.append(b);
     }
     return out;
 }
@@ -641,6 +1030,72 @@ QVariantMap CatalogStore::getInverter(const QString& id) const
             return o.toVariantMap();
     }
     return {};
+}
+
+QVariantMap CatalogStore::getBattery(const QString& id) const
+{
+    if (id.isEmpty())
+        return {};
+    for (const QJsonValue& v : m_catalogBatteries) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QStringLiteral("id")).toString() == id)
+            return o.toVariantMap();
+    }
+    return {};
+}
+
+bool CatalogStore::upsertUserPanels(const QJsonArray& arr)
+{
+    for (const QJsonValue& v : arr) {
+        if (!v.isObject())
+            continue;
+        QJsonObject o = normalizePanel(v.toObject());
+        QString id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || id.startsWith(QLatin1String("rexel_")))
+            continue;
+        o.remove(QStringLiteral("source"));
+        int idx = -1;
+        for (int i = 0; i < m_userPanels.size(); ++i) {
+            if (m_userPanels[i].toObject().value(QStringLiteral("id")).toString() == id) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0)
+            m_userPanels.replace(idx, o);
+        else
+            m_userPanels.prepend(o);
+    }
+    writeArray(panelsPath(), m_userPanels);
+    emit panelsChanged();
+    return true;
+}
+
+bool CatalogStore::upsertUserInverters(const QJsonArray& arr)
+{
+    for (const QJsonValue& v : arr) {
+        if (!v.isObject())
+            continue;
+        QJsonObject o = normalizeInverter(v.toObject());
+        QString id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || id.startsWith(QLatin1String("rexel_")))
+            continue;
+        o.remove(QStringLiteral("source"));
+        int idx = -1;
+        for (int i = 0; i < m_userInverters.size(); ++i) {
+            if (m_userInverters[i].toObject().value(QStringLiteral("id")).toString() == id) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0)
+            m_userInverters.replace(idx, o);
+        else
+            m_userInverters.prepend(o);
+    }
+    writeArray(invertersPath(), m_userInverters);
+    emit invertersChanged();
+    return true;
 }
 
 } // namespace ose

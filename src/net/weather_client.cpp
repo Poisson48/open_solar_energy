@@ -1,5 +1,8 @@
 #include "weather_client.h"
+#include "core/year_pv.h"
 
+#include <QDateTime>
+#include <QTimeZone>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -21,6 +24,36 @@ static const char* kMonthNames[] = {"Jan", "Fév", "Mar", "Avr", "Mai", "Jun",
 
 WeatherClient::WeatherClient(QObject* parent) : QObject(parent), m_nam(new QNetworkAccessManager(this))
 {
+}
+
+bool WeatherClient::hasHourly() const
+{
+    return YearPv::hasCompleteHourlyYear(m_hourly);
+}
+
+bool WeatherClient::validHourlyResponse(const QJsonObject& hourly, int year)
+{
+    const QDate date(year, 1, 1);
+    if (!date.isValid())
+        return false;
+    const int count = (QDate::isLeapYear(year) ? 366 : 365) * 24;
+    const QJsonArray times = hourly.value(QStringLiteral("time")).toArray();
+    const QJsonArray ghi = hourly.value(QStringLiteral("shortwave_radiation")).toArray();
+    const QJsonArray dhi = hourly.value(QStringLiteral("diffuse_radiation")).toArray();
+    const QJsonArray temp = hourly.value(QStringLiteral("temperature_2m")).toArray();
+    if (times.size() != count || ghi.size() != count || dhi.size() != count || temp.size() != count)
+        return false;
+    const QDateTime start(date, QTime(0, 0), QTimeZone::utc());
+    for (int i = 0; i < count; ++i) {
+        if (!times[i].isString()
+            || times[i].toString() != start.addSecs(qint64(i) * 3600).toString(QStringLiteral("yyyy-MM-dd'T'HH:mm")))
+            return false;
+        for (const QJsonValue& value : {ghi[i], dhi[i], temp[i]}) {
+            if (!value.isDouble() || !std::isfinite(value.toDouble()))
+                return false;
+        }
+    }
+    return true;
 }
 
 void WeatherClient::setBusy(bool v)
@@ -129,9 +162,9 @@ void WeatherClient::fetchOpenMeteoHourly(double lat, double lon, int year)
         const QJsonArray ghiA = hourly.value(QStringLiteral("shortwave_radiation")).toArray();
         const QJsonArray dhiA = hourly.value(QStringLiteral("diffuse_radiation")).toArray();
         const QJsonArray tA = hourly.value(QStringLiteral("temperature_2m")).toArray();
-        if (ghiA.size() < 24 * 30) {
+        if (!validHourlyResponse(hourly, year)) {
             setBusy(false);
-            setStatus(QStringLiteral("Données horaires insuffisantes"));
+            setStatus(QStringLiteral("Météo horaire incomplète ou calendrier/mesures invalides"));
             emit hourlyFinished(false);
             emit finished(false);
             return;

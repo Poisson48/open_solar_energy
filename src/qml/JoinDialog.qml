@@ -7,7 +7,26 @@ OseDialog {
     id: root
     title: "Rejoindre un projet"
     acceptText: "Importer"
-    acceptEnabled: inviteField.text.length > 8
+    property string importError: ""
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    onClosed: Share.cancelJoin()
+    onOpened: importError = ""
+
+    footer: RowLayout {
+        spacing: 8
+        Item { Layout.fillWidth: true }
+        Button { flat: true; text: "Annuler"; onClicked: root.close() }
+        Button {
+            text: Share.busy ? "Import en cours…" : root.acceptText
+            enabled: inviteField.text.length > 8 && !Share.busy
+            Material.background: Theme.primary
+            Material.foreground: "white"
+            onClicked: {
+                root.importError = ""
+                Share.join(inviteField.text)
+            }
+        }
+    }
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -24,23 +43,21 @@ OseDialog {
             Layout.preferredHeight: 120
             wrapMode: TextEdit.Wrap
         }
-        Label { text: Share.status; color: Theme.textDim }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: root.importError || Share.status
+            color: root.importError ? "#c62828" : Theme.textDim
+        }
     }
 
     Connections {
-        target: Share
-        function onProjectReceived(project) {
-            Projects.importProjectJson(JSON.stringify(project))
-            root.close()
+        target: AppController
+        function onSharedProjectImportFinished(ok) {
+            if (ok)
+                root.close()
+            else
+                root.importError = "Impossible d’importer le projet. Vérifiez l’état de la sauvegarde."
         }
-    }
-
-    onAccepted: {
-        const parsed = Share.parseInvitePayload(inviteField.text)
-        if (parsed.ok && parsed.project) {
-            Projects.importProjectJson(JSON.stringify(parsed.project))
-            return
-        }
-        Share.join(inviteField.text)
     }
 }

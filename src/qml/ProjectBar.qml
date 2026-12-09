@@ -36,10 +36,10 @@ Rectangle {
 
     function doSave() {
         Projects.updateCurrent({})
-        AppController.autoSave("Sauvegarde manuelle")
-        root.saveStatus = "OK"
+        const historySaved = AppController.autoSave("Sauvegarde manuelle")
+        root.saveStatus = historySaved ? "En cours" : "Historique indisponible"
         saveStatusTimer.restart()
-        AppController.toast("Projet sauvegardé")
+        AppController.toast(historySaved ? "Sauvegarde de l’historique en cours" : "Sauvegarde du projet en cours ; historique non mis en file")
     }
 
     RowLayout {
@@ -159,12 +159,10 @@ Rectangle {
         }
         OseBtn {
             visible: !root.compact
-            text: "Export"
+            text: AppController.exportJsonBusy ? "Export…" : "Export"
+            enabled: !AppController.exportJsonBusy
             kind: "outline"
-            onClicked: {
-                if (AppController.saveTextFile((root.project.name || "projet") + ".json", Projects.exportCurrentJson()))
-                    AppController.toast("Export JSON OK")
-            }
+            onClicked: AppController.exportProjectsJson(false)
         }
         OseBtn {
             visible: !root.compact
@@ -230,12 +228,9 @@ Rectangle {
                 MenuSeparator {}
                 MenuItem { text: "Sauver"; onTriggered: root.doSave() }
                 MenuItem {
-                    text: "Exporter JSON"
-                    onTriggered: {
-                        if (AppController.saveTextFile((root.project.name || "projet") + ".json",
-                                                       Projects.exportCurrentJson()))
-                            AppController.toast("Export JSON OK")
-                    }
+                    text: AppController.exportJsonBusy ? "Export JSON en cours…" : "Exporter JSON"
+                    enabled: !AppController.exportJsonBusy
+                    onTriggered: AppController.exportProjectsJson(false)
                 }
                 MenuItem { text: "Partager"; onTriggered: root.requestShare() }
                 MenuItem { text: "Matériel"; onTriggered: root.requestMateriel() }

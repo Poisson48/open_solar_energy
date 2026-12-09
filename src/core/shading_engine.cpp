@@ -32,6 +32,7 @@ struct ShadePanel {
     int col = 0;
     double x = 0, y = 0, w = 1, d = 1, h = 0.5;
     double tilt = 30, azimuth = 0;
+    double roofAzimuth = 0;
 };
 
 struct ShadeObstacle {
@@ -290,19 +291,28 @@ bool pointOccluded(const Vec3& point, const Vec3& sunDir, const WorldMesh& mesh,
 
 double panelKeepPrecise(const WorldPanel& panel, const WorldMesh& mesh,
                         const std::vector<HorzPt>& horizon, double sunAz, double sunElev,
-                        const Vec3& sunDir, double beamShare, int sampleMode)
+                        const Vec3& sunDir, double beamShare, int sampleMode,
+                        bool includeIncidence = true)
 {
     if (sunElev <= 0)
         return 0.15 * (1.0 - beamShare);
+
+    const double ndot = vdot(panel.n, sunDir);
+    if (!includeIncidence && ndot <= 0.0) {
+        // Le transposé PV ne reçoit déjà aucun direct au dos du module.
+        // Le facteur d'ombrage ne doit donc réduire que le diffus restant.
+        const double svf = skyViewFactorWorld(panel, mesh, horizon, sunAz);
+        return std::clamp(0.25 + 0.75 * svf, 0.0, 1.0);
+    }
 
     if (sunElev < horizonElevAt(horizon, sunAz)) {
         const double svf = skyViewFactorWorld(panel, mesh, horizon, sunAz);
         return std::clamp(0.0 * beamShare + (0.25 + 0.75 * svf) * (1.0 - beamShare), 0.0, 1.0);
     }
 
-    // Dos au soleil → pas de direct
-    const double ndot = vdot(panel.n, sunDir);
-    if (ndot <= 0.05) {
+    // L'échantillon d'affichage tient compte de l'incidence ; les tables
+    // annuelles ne doivent pas pénaliser une seconde fois les rayons rasants.
+    if (includeIncidence && ndot <= 0.05) {
         const double svf = skyViewFactorWorld(panel, mesh, horizon, sunAz);
         return std::clamp((0.25 + 0.75 * svf) * (1.0 - beamShare), 0.0, 1.0);
     }
@@ -341,13 +351,16 @@ double panelKeepAt(const ShadePanel& panel, double sunAz, double sunElev,
 
     const double cx = panel.x + panel.w / 2;
     const double cy = panel.y + panel.d / 2;
+    // Les obstacles et panneaux sont en coordonnées locales toiture, mais
+    // l'horizon reste géographique (Nord = 0°).
+    const double localSunAz = Azimuth::norm360(sunAz - panel.roofAzimuth);
     bool directBlocked = sunElev < horizonElevAt(horizon, sunAz);
 
     if (!directBlocked) {
         for (const ShadeObstacle& o : obstacles) {
             if (!obstacleAppliesTo(o, panel))
                 continue;
-            if (pointInShadow(cx, cy, o.x, o.y, o.w, o.d, o.h, sunElev, sunAz)) {
+            if (pointInShadow(cx, cy, o.x, o.y, o.w, o.d, o.h, sunElev, localSunAz)) {
                 directBlocked = true;
                 break;
             }
@@ -359,9 +372,9 @@ double panelKeepAt(const ShadePanel& panel, double sunAz, double sunElev,
                 continue;
             if (!panel.roofId.isEmpty() && !p.roofId.isEmpty() && p.roofId != panel.roofId)
                 continue;
-            if (p.row >= panel.row && p.y >= panel.y - 0.01)
-                continue;
-            if (pointInShadow(cx, cy, p.x, p.y, p.w, p.d, p.h, sunElev, sunAz)) {
+            // La direction réelle du soleil, et non le numéro de rangée,
+            // détermine si un panneau peut projeter son ombre ici.
+            if (pointInShadow(cx, cy, p.x, p.y, p.w, p.d, p.h, sunElev, localSunAz)) {
                 directBlocked = true;
                 break;
             }
@@ -385,13 +398,15 @@ std::vector<ShadePanel> parsePanels(const QVariantList& list)
         p.roofId = m.value(QStringLiteral("roofId")).toString();
         p.row = m.value(QStringLiteral("row")).toInt();
         p.col = m.value(QStringLiteral("col")).toInt();
-        p.x = m.value(QStringLiteral("x")).toDouble();
+        p.x = m.value(QStringLiteral("x")).toDouble()
+              - m.value(QStringLiteral("sceneX"), 0).toDouble();
         p.y = m.value(QStringLiteral("y")).toDouble();
         p.w = m.value(QStringLiteral("w"), 1).toDouble();
         p.d = m.value(QStringLiteral("d"), 1).toDouble();
         p.h = m.value(QStringLiteral("h"), 0.5).toDouble();
         p.tilt = m.value(QStringLiteral("tilt"), 30).toDouble();
         p.azimuth = m.value(QStringLiteral("azimuth"), 0).toDouble();
+        p.roofAzimuth = m.value(QStringLiteral("roofAzimuth"), 0).toDouble();
         out.push_back(p);
     }
     return out;
@@ -659,7 +674,7 @@ QVariantMap ShadingEngine::computeFullImpl(
     SiteShade shade;
     QVariantList monthlyLoss;
     QVariantList halfHourlyKeep;
-    double sumBeam = 0;
+    double sumIrradiation = 0;
     double sumLost = 0;
 
     const int stepMin = usePrecise ? 30 : 5;
@@ -679,8 +694,8 @@ QVariantMap ShadingEngine::computeFullImpl(
         const double beamShare = std::clamp((ghi - dhi) / std::max(1.0, ghi), 0.15, 0.85);
         const int md = SolarMath::midMonthDay(m);
 
-        std::array<double, 48> avgSlot{};
-        int sampleCount = 0;
+        std::array<double, 48> weightedSlotKeep{};
+        std::array<double, 48> slotWeight{};
 
         for (int offset : kSampleOffsets) {
             const int dayOfYear = std::clamp(md + offset, 1, 365);
@@ -704,26 +719,18 @@ QVariantMap ShadingEngine::computeFullImpl(
                     double sumK = 0, sumA = 0;
                     for (const WorldPanel& panel : worldMesh.panels) {
                         const double keep = panelKeepPrecise(panel, worldMesh, horizon, az, elev,
-                                                             sunDir, beamShare, 1);
+                                                             sunDir, beamShare, 1, false);
                         sumK += keep * panel.area;
                         sumA += panel.area;
                     }
                     avgK = sumA > 0 ? sumK / sumA : 1.0;
                 } else if (panels.empty()) {
-                    const bool directOk = elev >= horizonElevAt(horizon, az);
-                    double keep = directOk ? 1.0 : 0.25;
-                    if (directOk) {
-                        for (const ShadeObstacle& o : obstacles) {
-                            if (pointInShadow(0, 0, o.x, o.y, o.w, o.d, o.h, elev, az)) {
-                                keep = 0.25;
-                                break;
-                            }
-                        }
-                    } else {
-                        keep = 0.25 + 0.75 * 0.5;
-                    }
-                    keep = keep * beamShare + (0.25 + 0.75 * 0.7) * (1.0 - beamShare);
-                    avgK = keep;
+                    // Même modèle direct/diffus que pour un panneau placé, au point origine.
+                    // Un site libre d'obstacle et d'horizon conserve toute l'irradiance.
+                    ShadePanel origin;
+                    origin.x = -origin.w / 2.0;
+                    origin.y = -origin.d / 2.0;
+                    avgK = panelKeepAt(origin, az, elev, obstacles, panels, horizon, beamShare);
                 } else {
                     double sumK = 0, sumA = 0;
                     for (const ShadePanel& panel : panels) {
@@ -740,26 +747,31 @@ QVariantMap ShadingEngine::computeFullImpl(
             }
 
             for (int s = 0; s < 48; ++s) {
-                const double b = slotBeam[static_cast<size_t>(s)];
-                avgSlot[static_cast<size_t>(s)] += b > 0 ? slotKeep[static_cast<size_t>(s)] / b : 1.0;
+                slotWeight[static_cast<size_t>(s)] += slotBeam[static_cast<size_t>(s)];
+                weightedSlotKeep[static_cast<size_t>(s)] += slotKeep[static_cast<size_t>(s)];
             }
-            ++sampleCount;
         }
 
         QVariantList keepRow;
-        double sumKeep = 0;
+        double totalWeight = 0;
+        double totalKept = 0;
         for (int s = 0; s < 48; ++s) {
-            const double k = sampleCount > 0 ? avgSlot[static_cast<size_t>(s)] / sampleCount : 1.0;
-            keepRow.append(k);
-            sumKeep += k;
+            const double weight = slotWeight[static_cast<size_t>(s)];
+            const double kept = weightedSlotKeep[static_cast<size_t>(s)];
+            keepRow.append(weight > 0 ? kept / weight : 1.0);
+            totalWeight += weight;
+            totalKept += kept;
         }
         halfHourlyKeep.append(QVariant(keepRow));
-        const double meanKeep = sumKeep / 48.0;
-        const double frac = std::clamp(1.0 - meanKeep, 0.0, 1.0);
+        const double frac = totalWeight > 0
+            ? std::clamp(1.0 - totalKept / totalWeight, 0.0, 1.0) : 0.0;
         monthlyLoss.append(std::round(frac * 1000) / 1000);
 
-        sumBeam += ghi * beamShare;
-        sumLost += ghi * beamShare * frac;
+        // frac porte déjà sur le direct et le diffus : ne pas le pondérer une
+        // deuxième fois par la seule part directe pour l'agrégation annuelle.
+        const double irradiation = std::max(0.0, ghi);
+        sumIrradiation += irradiation;
+        sumLost += irradiation * frac;
 
         if (onProgress) {
             const int pct = int(std::round(m * 100.0 / 12.0));
@@ -770,10 +782,8 @@ QVariantMap ShadingEngine::computeFullImpl(
         }
     }
 
-    const double annual = sumBeam > 0 ? std::round((sumLost / sumBeam) * 1000) / 10 : 0;
-
-    const QVariantList halfHourlyKeepElectrical =
-        YearPv::electricalKeepTable(halfHourlyKeep, 3, 1.0);
+    const double annual = sumIrradiation > 0
+        ? std::round((sumLost / sumIrradiation) * 1000) / 10 : 0;
 
     QString mode = QStringLiteral("horizon");
     if (usePrecise)
@@ -785,7 +795,6 @@ QVariantMap ShadingEngine::computeFullImpl(
 
     return {{QStringLiteral("monthlyLoss"), monthlyLoss},
             {QStringLiteral("halfHourlyKeep"), halfHourlyKeep},
-            {QStringLiteral("halfHourlyKeepElectrical"), halfHourlyKeepElectrical},
             {QStringLiteral("annualLossPct"), annual},
             {QStringLiteral("roofs"), roofsVar},
             {QStringLiteral("panels"), panelsVar},

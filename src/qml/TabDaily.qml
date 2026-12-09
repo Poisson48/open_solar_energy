@@ -16,6 +16,9 @@ OseTabPage {
     property bool _syncing: false
     property bool calculating: false
     property string calcStatus: ""
+    property int yearRequest: -1
+    property int horizonRequest: -1
+    property string calculationProjectId: ""
     /** day | year | horizon — un seul mode affiché à la fois */
     property string analysisMode: "day"
 
@@ -101,7 +104,7 @@ OseTabPage {
             formState: Object.assign({}, form, {
                 Ppeak: Number(pField.text) || 0,
                 battKwh: Number(battField.text) || 0,
-                dod: Number(dodField.text) || 80,
+                dod: Number(dodField.text),
                 loadDayKwh: dayK,
                 loadNightKwh: nightK,
                 dailyWh: Math.round((dayK + nightK) * 1000),
@@ -123,13 +126,14 @@ OseTabPage {
     }
 
     function baseParams() {
-        let weather = Projects.currentProject.weatherData || []
-        if (!weather.length) {
-            AppController.toast("Chargez une météo dans Lieu (Open-Meteo ou PVGIS)", 3500)
+        const weather = Projects.currentProject.weatherData || []
+        const loc = Projects.currentProject.location || {}
+        if (!Number.isFinite(loc.lat) || Math.abs(loc.lat) > 90
+                || !Number.isFinite(loc.lon) || Math.abs(loc.lon) > 180) {
+            AppController.toast("Renseignez les coordonnées du site dans Lieu avant le calcul.", 4500)
             return null
         }
         persistForm()
-        const loc = Projects.currentProject.location || {}
         const form = Projects.currentProject.formState || {}
         const site = Projects.currentProject.siteSurvey || {}
         const enedis = Projects.currentProject.enedisImport || {}
@@ -160,22 +164,35 @@ OseTabPage {
     function simulate() {
         const b = baseParams()
         if (!b) return
+        if (b.weather.length !== 12) {
+            AppController.toast("Chargez les 12 mois de météo pour le profil journalier", 3500)
+            return
+        }
         const month = monthBox.currentIndex + 1
         const w = b.weather[month - 1] || b.weather[0]
-        result = Hourly.analyzeMonth({
-            lat: b.loc.lat || 43.6,
+        const computed = Hourly.analyzeMonth({
+            lat: b.loc.lat,
             month: month,
-            GHI: w.GHI, DHI: w.DHI, T_avg: w.T_avg || 15,
+            GHI: w.GHI, DHI: w.DHI,
+            T_avg: w.T_avg !== undefined ? w.T_avg : (w.temp !== undefined ? w.temp : 15),
             Ppeak: Number(pField.text),
-            tilt: b.form.tilt || 30,
-            azimuth: b.form.azimuth || 0,
-            losses: 14,
+            tilt: b.form.tilt !== undefined ? b.form.tilt : 30,
+            azimuth: b.form.azimuth !== undefined ? b.form.azimuth : 0,
+            losses: Number(b.form.losses !== undefined ? b.form.losses : 14),
+            lossTree: b.form.lossTree || undefined,
             dailyKwh: b.daily,
             dayShare: b.dayShare,
             battKwh: Number(battField.text),
             dod: Number(dodField.text),
-            halfHourlyKeep: b.site.halfHourlyKeep || []
+            halfHourlyKeep: b.site.halfHourlyKeep || [],
+            monthlyLoss: b.site.monthlyLoss || [],
+            annualLossPct: b.site.annualLossPct || 0
         })
+        if (computed.ok === false) {
+            AppController.toast("Analyse horaire : " + (computed.error || "erreur inconnue"), 5000)
+            return
+        }
+        result = computed
         Projects.updateCurrent({ hourlyResult: result })
     }
 
@@ -185,22 +202,22 @@ OseTabPage {
         if (!b) return
         root.calculating = true
         root.calcStatus = (b.form.energyMode === "study")
-                          ? "Calcul année étude (TMY horaire)…"
+                          ? "Calcul année étude (archive horaire)…"
                           : "Calcul année (12 mois)…"
-        Qt.callLater(function() {
-            try {
-                const losses = Number(b.form["og2-losses"] || b.form["inp-losses"] || b.form.losses || 14)
-                const energyMode = b.form.energyMode || "fast"
+        calculationProjectId = Projects.currentId
+        {
+                const losses = Number(b.form.losses !== undefined ? b.form.losses : 14)
+                const energyMode = b.form.energyMode || "study"
                 const hourly = Projects.currentProject.hourlyWeatherData || {}
                 const keep = b.site.halfHourlyKeep || []
                 const params = {
-                    lat: b.loc.lat || 43.6,
+                    lat: b.loc.lat,
                     lon: b.loc.lon || 0,
                     weatherData: b.weather,
                     hourlyWeatherData: hourly,
                     energyMode: energyMode,
                     Ppeak: Number(pField.text),
-                    tilt: b.form.tilt || 30,
+                    tilt: b.form.tilt !== undefined ? b.form.tilt : 30,
                     azimuth: b.form.azimuth || 0,
                     losses: losses,
                     lossTree: b.form.lossTree || undefined,
@@ -209,26 +226,17 @@ OseTabPage {
                     battKwh: Number(battField.text),
                     dod: Number(dodField.text),
                     halfHourlyKeep: keep,
-                    useElectricalShade: energyMode === "study",
+                    monthlyLoss: b.site.monthlyLoss || [],
+                    annualLossPct: b.site.annualLossPct || 0,
                     useInverterModel: energyMode === "study" && !!b.form.useInverterModel,
                     pacNom: Number(b.form.pacNom) || Number(pField.text) * 0.9,
                     etaEuro: Number(b.form.etaEuro) || 0.97,
                     thermal: b.form.thermal || { model: energyMode === "study" ? "uValue" : "noct",
                                                  U: Number(b.form.mountU) || 29,
-                                                 wind: Number(b.form.wind) || 1 }
+                                                 wind: b.form.wind !== undefined ? Number(b.form.wind) : 1 }
                 }
-                yearResult = Hourly.analyzeYear(params)
-                Projects.updateCurrent({ hourlyYear: yearResult })
-                const modeLabel = yearResult.mode === "study" ? "étude TMY" : "rapide mensuel"
-                AppController.toast("12 mois (" + modeLabel + ") — PV "
-                                    + Math.round(yearResult.pvYear || yearResult.E_annual || 0) + " kWh"
-                                    + (yearResult.clippedKwh ? " · clip " + yearResult.clippedKwh + " kWh" : "")
-                                    + (yearResult.elapsedMs ? (" · " + yearResult.elapsedMs + " ms") : ""))
-            } finally {
-                root.calculating = false
-                root.calcStatus = ""
-            }
-        })
+                yearRequest = Hourly.analyzeYearAsync(params)
+        }
     }
 
     function simulateHorizon30() {
@@ -237,24 +245,25 @@ OseTabPage {
         if (!b) return
         root.calculating = true
         root.calcStatus = (b.form.energyMode === "study")
-                          ? "Horizon 30 ans (slots TMY)…"
+                          ? "Horizon 30 ans (archive horaire)…"
                           : "Horizon 30 ans @ 30 min…"
-        Qt.callLater(function() {
-            try {
-                const losses = Number(b.form["og2-losses"] || b.form["inp-losses"] || b.form.losses || 14)
-                const energyMode = b.form.energyMode || "fast"
+        calculationProjectId = Projects.currentId
+        {
+                const losses = Number(b.form.losses !== undefined ? b.form.losses : 14)
+                const energyMode = b.form.energyMode || "study"
                 const hourly = Projects.currentProject.hourlyWeatherData || {}
                 const keep = b.site.halfHourlyKeep || []
-                horizonResult = Horizon.simulate({
-                    lat: b.loc.lat || 43.6,
+                horizonRequest = Horizon.simulateAsync({
+                    lat: b.loc.lat,
                     lon: b.loc.lon || 0,
                     weatherData: b.weather,
                     hourlyWeatherData: hourly,
                     energyMode: energyMode,
                     halfHourlyKeep: keep,
-                    useElectricalShade: energyMode === "study",
+                    monthlyLoss: b.site.monthlyLoss || [],
+                    annualLossPct: b.site.annualLossPct || 0,
                     Ppeak: Number(pField.text),
-                    tilt: Number(b.form.tilt || 30),
+                    tilt: Number(b.form.tilt !== undefined ? b.form.tilt : 30),
                     azimuth: Number(b.form.azimuth || 0),
                     losses: losses,
                     lossTree: b.form.lossTree || undefined,
@@ -268,19 +277,60 @@ OseTabPage {
                     pacNom: Number(b.form.pacNom) || Number(pField.text) * 0.9,
                     etaEuro: Number(b.form.etaEuro) || 0.97,
                     thermal: b.form.thermal || { model: energyMode === "study" ? "uValue" : "noct",
-                                                 U: Number(b.form.mountU) || 29 }
+                                                 U: Number(b.form.mountU) || 29,
+                                                  wind: b.form.wind !== undefined ? Number(b.form.wind) : 1 }
                 })
-                Projects.updateCurrent({ horizonResult: horizonResult })
-                AppController.toast(
-                    (horizonResult.mode === "study" ? "30 ans étude" : "30 ans")
-                    + " @ 30 min : " + (horizonResult.steps || 0) + " pas en "
-                    + (horizonResult.elapsedMs || 0) + " ms — couverture "
-                    + (horizonResult.coveragePct || 0) + " %", 4500)
-            } finally {
+        }
+    }
+
+    Connections {
+        target: Hourly
+        function onYearReady(requestId, value) {
+            if (requestId !== root.yearRequest) return
+            root.yearRequest = -1
+            root.calcStatus = ""
+            if (Projects.currentId !== root.calculationProjectId) {
                 root.calculating = false
-                root.calcStatus = ""
+                return
             }
-        })
+            if (value.ok === false) {
+                root.calculating = false
+                AppController.toast("Calcul annuel : " + (value.error || "erreur inconnue"), 5000)
+                return
+            }
+            root.yearResult = value
+            Projects.updateCurrent({ hourlyYear: value })
+            const modeLabel = value.mode === "study" ? "étude TMY" : "rapide mensuel"
+            AppController.toast("12 mois (" + modeLabel + ") — PV "
+                                + Math.round(value.pvYear || value.E_annual || 0) + " kWh"
+                                + (value.clippedKwh ? " · clip " + value.clippedKwh + " kWh" : "")
+                                + (value.elapsedMs ? (" · " + value.elapsedMs + " ms") : ""))
+            root.calculating = false
+        }
+    }
+    Connections {
+        target: Horizon
+        function onSimulationReady(requestId, value) {
+            if (requestId !== root.horizonRequest) return
+            root.horizonRequest = -1
+            root.calcStatus = ""
+            if (Projects.currentId !== root.calculationProjectId) {
+                root.calculating = false
+                return
+            }
+            if (value.ok === false) {
+                root.calculating = false
+                AppController.toast("Simulation : " + (value.error || "erreur inconnue"), 5000)
+                return
+            }
+            root.horizonResult = value
+            Projects.updateCurrent({ horizonResult: value })
+            AppController.toast((value.mode === "study" ? "30 ans étude" : "30 ans")
+                                + " @ 30 min : " + (value.steps || 0) + " pas en "
+                                + (value.elapsedMs || 0) + " ms — couverture "
+                                + (value.coveragePct || 0) + " %", 4500)
+            root.calculating = false
+        }
     }
 
     Component.onCompleted: {
@@ -497,7 +547,26 @@ OseTabPage {
                 RowLayout {
                     visible: root.hasChartData()
                     spacing: 8
-                    KpiCard { title: "Autoconso"; value: (result.autoconsoRate || 0) + " %" }
+                    KpiCard {
+                        title: "Taux autoconso"
+                        value: (result.autoconsoRate || 0) + " %"
+                        subtitle: "part de la prod."
+                    }
+                    KpiCard {
+                        title: "Couverture"
+                        value: {
+                            const load = Number(result.loadTotal) || 0
+                            const ac = Number(result.autoconso) || 0
+                            if (load <= 0) return "—"
+                            return (Math.round(ac / load * 1000) / 10) + " %"
+                        }
+                        subtitle: "part de la charge"
+                    }
+                }
+                RowLayout {
+                    visible: root.hasChartData()
+                    spacing: 8
+                    KpiCard { title: "Autoconso"; value: (result.autoconso || 0) + " kWh" }
                     KpiCard { title: "Surplus"; value: (result.surplus || 0) + " kWh" }
                 }
                 Label {

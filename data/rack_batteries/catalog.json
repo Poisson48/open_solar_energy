@@ -1,0 +1,1755 @@
+{
+  "schema": "ose.rack.batteries/1",
+  "source": "Base de données technique fournie le 2026-12-08 (batteries rack 19\" et empilables 48 V / 51,2 V) — archive : data/rack_batteries/source/",
+  "updated_at": "2026-12-08",
+  "count": 20,
+  "source_file": "data/rack_batteries/source/base_de_donnees_batteries_rack_48v_regles_metier.md",
+  "source_sha256": "01de7505fe0c1ed702a2042190ba814d1cc4cd5aeb8abca184923002b6b4bd8d",
+  "currency": "EUR",
+  "price_tax": "HT",
+  "price_note": "Prix entreprise HT indicatifs, hors transport ADR, hors options et hors pose. Les prix publics TTC éventuels sont signalés type_prix=TTC et ne remplacent pas une offre pro. Revalider avant commande.",
+  "rules": {
+    "onduleur_5kva_current_a": 112,
+    "bay_depth_margin_mm": 100,
+    "bay_depth_standard_mm": 600,
+    "bay_depth_large_mm": 800,
+    "busbar_threshold_a": 100,
+    "modules_min_busbar": 3,
+    "topologies": {
+      "15S": {
+        "nominal_v": 48.0,
+        "voltage_min_v": 45.0,
+        "voltage_max_v": 53.2,
+        "absorption_voltage_v": [
+          52.5,
+          53.2
+        ],
+        "cutoff_voltage_v": [
+          45.0,
+          46.0
+        ],
+        "note": "Tension de charge/absorption 52,5–53,2 V ; coupure basse 45,0–46,0 V."
+      },
+      "16S": {
+        "nominal_v": 51.2,
+        "voltage_min_v": 48.0,
+        "voltage_max_v": 56.8,
+        "absorption_voltage_v": [
+          55.2,
+          56.8
+        ],
+        "cutoff_voltage_v": [
+          48.0,
+          48.0
+        ],
+        "note": "Tension de charge/absorption 55,2–56,8 V ; coupure basse 48,0 V."
+      }
+    }
+  },
+  "accessories": [
+    {
+      "besoin": "Baie / armoire 19\" pour batteries Pylontech US3000 / US5000",
+      "fournisseur": "Rexel",
+      "nom": "SunRak maxi 20 batteries US3000/Atrix ou 16 batteries US5000",
+      "url": "https://www.rexel.fr/frx/p/74374018",
+      "sku": "74374018",
+      "prix_eur": null,
+      "type_prix": "sur_devis",
+      "disponibilite": "sur commande",
+      "date_releve": "2026-12-08",
+      "note": "Armoire vendue vide ; prix pro masqué sans compte Rexel."
+    },
+    {
+      "besoin": "Armoire dédiée batteries",
+      "fournisseur": "Allo Solar",
+      "nom": "Armoire 3 batteries Pytes V5 / V5a",
+      "url": "https://allo.solar/armoire-pour-3-batteries-v5-v5a-pytes.html",
+      "sku": "",
+      "prix_eur": 542.99,
+      "type_prix": "TTC",
+      "date_releve": "2026-12-08",
+      "note": "Accessoire : armoire dédiée 3 batteries V5/V5a, 542,99 € TTC. Utile pour un pack 15 kWh en armoire fermée."
+    },
+    {
+      "besoin": "Baie 19 pouces pour batteries (21U, 600 mm)",
+      "fournisseur": "Avel Heol",
+      "nom": "Baie 19 pouces pour batteries (21U, 600 mm)",
+      "url": "https://avelheol.fr/catalogue-solaire-au-detail/1619-baie-19-pouces-batteries-socamont-21u.html",
+      "sku": "",
+      "prix_eur": 470.0,
+      "type_prix": "HT",
+      "date_releve": "2026-12-08",
+      "note": "Baie Socamont 21U dédiée batteries : 470,00 € HT / 564,00 € TTC (relevé 08/12/2026). Version 27U également dispo. Suffisant pour 4-5 modules + 4U de distribution DC. Vérifier la profondeur (600 mm) : insuffisante pour Pytes E-Box 620 mm et Gobel PC300 680 mm."
+    },
+    {
+      "besoin": "Baie 19 pouces 800 mm (modules profonds)",
+      "fournisseur": "Avel Heol",
+      "nom": "Baie 19 pouces 800 mm (modules profonds)",
+      "url": "https://avelheol.fr/catalogue-solaire-au-detail/1622-baie-19-pouces-pour-batteries-socamont-27u.html",
+      "sku": "",
+      "prix_eur": null,
+      "type_prix": "sur_devis",
+      "date_releve": "2026-12-08",
+      "note": "Baie Socamont 27U (réf. 1622) : page existante mais prix non relevé. À chiffrer pour les modules >500 mm de profondeur (Pytes, Gobel)."
+    },
+    {
+      "besoin": "Armoire batteries Pytes R-Box Indoor",
+      "fournisseur": "Avel Heol",
+      "nom": "Armoire batteries Pytes R-Box Indoor",
+      "url": "https://avelheol.fr/catalogue-solaire-au-detail/1951-armoire-de-batterie-exterieure-pytes-r-box-oc.html",
+      "sku": "",
+      "prix_eur": 182.5,
+      "type_prix": "HT",
+      "date_releve": "2026-12-08",
+      "note": "Armoire Pytes R-Box Indoor pour E-BOX 48100 : 182,50 € HT / 219,00 € TTC. Solution coffret fermé pour 1 module."
+    },
+    {
+      "besoin": "Jeu de barres DC / Lynx Distributor M10",
+      "fournisseur": "Rexel",
+      "nom": "Jeu de barres DC / Lynx Distributor M10",
+      "url": "https://www.rexel.fr/frx/p/74240881",
+      "sku": "",
+      "prix_eur": null,
+      "type_prix": "sur_devis",
+      "date_releve": "2026-12-08",
+      "note": "SKU 74240881, Victron « Lynx Distributor (M10) », ACTIVE, rexelPartNumber MP6LYN060102010. 4 emplacements fusibles + LED d'état. Prix pro masqué."
+    },
+    {
+      "besoin": "Fusibles MEGA 80 V DC + porte-fusible",
+      "fournisseur": "Rexel",
+      "nom": "Fusibles MEGA 80 V DC + porte-fusible",
+      "url": "https://www.rexel.fr/frx/p/72676723",
+      "sku": "",
+      "prix_eur": null,
+      "type_prix": "sur_devis",
+      "date_releve": "2026-12-08",
+      "note": "Porte-fusible MEGA SKU 72676723 (ACTIVE, en stock). Fusibles associés : 74919213 (200 A/80 V, 5 pcs), 74574953 (125 A/80 V, 5 pcs), 74574936 (100 A/80 V). Tous ACTIVE. Prix pro masqués."
+    }
+  ],
+  "items": [
+    {
+      "id": "rack_pylontech_us2000c",
+      "brand": "Pylontech",
+      "model": "US2000C",
+      "name": "Pylontech US2000C — rack 2 U 48 V 2,40 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 50,
+      "energy_kwh": 2.4,
+      "dod_pct": 95,
+      "energy_usable_kwh": 2.28,
+      "charge_current_max_a": 25,
+      "discharge_current_max_a": 25,
+      "peak_current_a": 50,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 410,
+      "height_mm": 89,
+      "rack_u": 2.0,
+      "mass_kg": 22.5,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 510,
+      "modules_min_5kva": 5,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 2 U · 22.5 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "Compact 2 U : la référence 48 V la moins profonde de la sélection.",
+        "≥ 5 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Seule référence 2,4 kWh 15S sourcée à prix public. Aucune offre Rexel : Pylontech n'est pas référencé chez Rexel FR.",
+        "offres": [
+          {
+            "fournisseur": "Energia di Sole",
+            "url": "https://energia-di-sole.fr/produit/batterie-lithium-pylontech-us2000c-48-v-24-kwh/",
+            "sku": "",
+            "prix_eur": 699.0,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché 699,00 € TTC (meta product:price:amount=699.00, mention « € TTC » sur la fiche). Prix barré 749,00 € visible. Aucun tarif HT affiché ; compte pro non testé.",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_pylontech_us3000c",
+      "brand": "Pylontech",
+      "model": "US3000C",
+      "name": "Pylontech US3000C — rack 3 U 48 V 3,55 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 74,
+      "energy_kwh": 3.55,
+      "dod_pct": 95,
+      "energy_usable_kwh": 3.37,
+      "charge_current_max_a": 37,
+      "discharge_current_max_a": 37,
+      "peak_current_a": 74,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 410,
+      "height_mm": 132,
+      "rack_u": 3.0,
+      "mass_kg": 32.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 510,
+      "modules_min_5kva": 4,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 3 U · 32 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "3 U : bon compromis capacité / encombrement pour une baie 600 mm.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 4 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Deux offres FR cohérentes autour de 788 € TTC. Attention au stock Frexolaire.",
+        "offres": [
+          {
+            "fournisseur": "Allo Solar",
+            "url": "https://allo.solar/batterie-lithium-3-5kwh-us3000-pylontech.html",
+            "sku": "",
+            "prix_eur": 788.99,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix public affiché 788,99 € TTC (JSON-LD price=788.99). Le code source contient aussi un champ price_info à 657,49 € (= 788,99 / 1,20), vraisemblable prix HT de base non libellé sur la page ; à confirmer avec le compte pro Allo Solar.",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-pylontech-us3000c/",
+            "sku": "",
+            "prix_eur": 788.57,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "sur commande",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché « 788,57 € TTC ». Le JSON-LD porte availability=OutOfStock alors que la page affiche un stock : vérifier la disponibilité réelle avant commande.",
+            "confiance": "moyenne"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_pylontech_us5000",
+      "brand": "Pylontech",
+      "model": "US5000",
+      "name": "Pylontech US5000 — rack 3,6 U 48 V 4,80 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 4.8,
+      "dod_pct": 95,
+      "energy_usable_kwh": 4.56,
+      "charge_current_max_a": 75,
+      "discharge_current_max_a": 80,
+      "peak_current_a": 100,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 420,
+      "height_mm": 161,
+      "rack_u": 3.6,
+      "mass_kg": 38.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 520,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 3.6 U · 38 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "100 A en crête (15 s) : dimensionner la protection sur le courant continu.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Meilleur prix HT vérifié du panel : Wattuneed 799,00 € HT. Les offres FR affichent ~925-950 € TTC.",
+        "offres": [
+          {
+            "fournisseur": "Wattuneed",
+            "url": "https://www.wattuneed.com/fr/batteries-lithium/25955-batterie-lithium-lifepo4-48-kwh-pylontech-us5000-48-v-100-ah-communication-can-rs485-0768563815683.html",
+            "sku": "",
+            "prix_eur": 799.0,
+            "type_prix": "HT",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix HT explicitement présent dans les données produit (price_tax_exc=799,00 ; price_tax_inc=966,79 = TVA 21 % belge). Boutique belge livrant en France (frais de port estimés 35,82 à 121,55 €). Écotaxe Bebat 114,73 € HTVA en sus pour la Belgique. Compte pro non requis pour voir le prix.",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Allo Solar",
+            "url": "https://allo.solar/batterie-lithium-4-8kwh-us5000-pylontech.html",
+            "sku": "",
+            "prix_eur": 949.99,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix public 949,99 € TTC (JSON-LD). Champ price_info du HTML à 791,66 € (= /1,20) : prix HT de base probable, non affiché.",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-pylontech-us5000/",
+            "sku": "",
+            "prix_eur": 924.53,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché « 924,53 € TTC » (plage 851,88 à 924,53 € TTC selon variante). Disponible.",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_pylontech_up5000",
+      "brand": "Pylontech",
+      "model": "UP5000",
+      "name": "Pylontech UP5000 — rack 3,6 U 48 V 4,80 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 4.8,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.32,
+      "charge_current_max_a": 50,
+      "discharge_current_max_a": 50,
+      "peak_current_a": 100,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 420,
+      "height_mm": 161,
+      "rack_u": 3.6,
+      "mass_kg": 39.7,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 520,
+      "modules_min_5kva": 3,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 3.6 U · 39.7 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "DOD 90 % : 4,32 kWh utiles seulement.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 3 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Non distribuée en France au 08/12/2026 : les revendeurs listent la US5000 à sa place."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Aucune offre trouvée pour la UP5000 (variante 100 Ah / 50 A continu de la US5000). Les distributeurs FR listent la US5000 à la place : c'est vraisemblablement le modèle à retenir au catalogue. Vérifications : Requête « UP5000 » : 0 résultat chez Rexel. La seule occurrence d'« UP5000 » dans le moteur Rexel est un onduleur Epever (SKU non retenu car hors sujet).",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_pytes_ebox_48100r",
+      "brand": "Pytes",
+      "model": "E-Box 48100R",
+      "name": "Pytes E-Box 48100R — rack 2,6 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 100,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 150,
+      "peak_duration_s": 15,
+      "width_mm": 440,
+      "depth_mm": 620,
+      "height_mm": 117,
+      "rack_u": 2.6,
+      "mass_kg": 51.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 720,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 2.6 U · 51 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "100 A continu en charge comme en décharge : 2 modules pour 5 kVA.",
+        "Profondeur 620 mm + 100 mm de dégagement = 720 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Une des meilleures offres du panel : 748,75 € HT affiché publiquement chez un distributeur FR. Attention profondeur 620 mm → baie 800 mm requise.",
+        "offres": [
+          {
+            "fournisseur": "Avel Heol",
+            "url": "https://avelheol.fr/batteries-solaires/1948-batterie-lithium-pytes-e-box-48100r-512-kwh-48v-avel-heol.html",
+            "sku": "",
+            "prix_eur": 748.75,
+            "type_prix": "HT",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "HT et TTC affichés dans les données produit : price_tax_exc=748,75 € / price_tax_inc=898,50 € (TVA FR 20 %). Référence exacte « E-BOX-48100R-C 5,12 kWh 48V ». Prix pro HT directement visible, pas de compte requis.",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_pytes_v5",
+      "brand": "Pytes",
+      "model": "V5 / V5° (chauffante)",
+      "name": "Pytes V5 / V5° (chauffante) — rack 3,1 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 100,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 150,
+      "peak_duration_s": 15,
+      "width_mm": 440,
+      "depth_mm": 530,
+      "height_mm": 140,
+      "rack_u": 3.1,
+      "mass_kg": 44.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle (Type A)",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A",
+      "max_parallel": 16,
+      "bay_depth_min_mm": 630,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; CAN/RS485. Victron : câble VE.Can to CAN-bus BMS Type A + DVCC obligatoire.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3.1 U · 44 kg · max 16 modules en parallèle · Victron : Officielle (Type A).",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Version chauffante (self-heating) : adaptée aux sites froids ou non chauffés.",
+        "Profondeur 530 mm + 100 mm de dégagement = 630 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Version chauffante disponible en stock FR. Prévoir l'armoire dédiée si pose en extérieur/local non chauffé.",
+        "offres": [
+          {
+            "fournisseur": "Allo Solar",
+            "url": "https://allo.solar/batterie-lithium-5kw-v5-pytes.html",
+            "sku": "",
+            "prix_eur": 1049.99,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix public 1 049,99 € TTC. Version « V5° chauffage intégré » (résistance interne), ce qui explique le surcoût vs E-Box. Le code source contient un prix de base HT non libellé (≈875 € = /1,20).",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_dyness_b4850",
+      "brand": "Dyness",
+      "model": "B4850",
+      "name": "Dyness B4850 — rack 2 U 48 V 2,40 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 50,
+      "energy_kwh": 2.4,
+      "dod_pct": 95,
+      "energy_usable_kwh": 2.28,
+      "charge_current_max_a": 25,
+      "discharge_current_max_a": 25,
+      "peak_current_a": 50,
+      "peak_duration_s": 15,
+      "width_mm": 480,
+      "depth_mm": 360,
+      "height_mm": 90,
+      "rack_u": 2.0,
+      "mass_kg": 22.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 40,
+      "bay_depth_min_mm": 460,
+      "modules_min_5kva": 5,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 2 U · 22 kg · max 40 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "Seule référence de la sélection sous 25 kg : fixation par oreilles possible.",
+        "≥ 5 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Seule offre trouvée. Rexel ne référence plus Dyness en direct (voir DL5.0C, SKU obsolète).",
+        "offres": [
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-dyness-b4850-module-rack-48-v/",
+            "sku": "",
+            "prix_eur": 489.98,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché 489,98 € TTC (JSON-LD price=489.98, availability InStock). Module rack 48 V 2,4 kWh. HT non affiché (≈408 € calculé).",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_dyness_b3",
+      "brand": "Dyness",
+      "model": "B3",
+      "name": "Dyness B3 — rack 3 U 48 V 3,60 kWh",
+      "family": "Rack 19\" 48 V (15S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "15S",
+      "voltage_nominal_v": 48.0,
+      "voltage_min_v": 45.0,
+      "voltage_max_v": 53.2,
+      "absorption_voltage_v": [
+        52.5,
+        53.2
+      ],
+      "cutoff_voltage_v": [
+        45.0,
+        46.0
+      ],
+      "capacity_ah": 75,
+      "energy_kwh": 3.6,
+      "dod_pct": 95,
+      "energy_usable_kwh": 3.42,
+      "charge_current_max_a": 37.5,
+      "discharge_current_max_a": 37.5,
+      "peak_current_a": 75,
+      "peak_duration_s": 15,
+      "width_mm": 480,
+      "depth_mm": 400,
+      "height_mm": 132,
+      "rack_u": 3.0,
+      "mass_kg": 30.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 40,
+      "bay_depth_min_mm": 500,
+      "modules_min_5kva": 3,
+      "charger": "Absorption 52.5–53.2 V ; coupure basse 45.0–46.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "15S · module rack 3 U · 30 kg · max 40 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 15S (48,0 V) : ne jamais associer en parallèle un module 16S sur le même bus DC.",
+        "Jusqu'à 40 modules en parallèle (protocole Dyness).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 3 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Remplacée par la DL5.0C chez les distributeurs FR ; non référencée au 08/12/2026."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Aucune offre. La B3 (75 Ah / 3,6 kWh, 15S) semble avoir été remplacée par la DL5.0C chez les distributeurs FR ; Frexolaire ne liste que B4850, DL5.0C et DL5.0C Pro. Vérifications : « Dyness », « B3 » : aucun produit batterie chez Rexel FR.",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_dyness_dl50c",
+      "brand": "Dyness",
+      "model": "DL5.0C / DL5.0C Pro",
+      "name": "Dyness DL5.0C / DL5.0C Pro — empilable 51,2 V 5,12 kWh",
+      "family": "Empilable 51,2 V (16S)",
+      "form": "empilable",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 75,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 110,
+      "peak_duration_s": 15,
+      "width_mm": 558,
+      "depth_mm": 545,
+      "height_mm": 150,
+      "rack_u": null,
+      "mass_kg": 54.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 50,
+      "bay_depth_min_mm": 645,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · empilable · 54 kg · max 50 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Format empilable / mural : prévoir un support et une fixation adaptés (54 kg).",
+        "Profondeur 545 mm + 100 mm de dégagement = 645 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Cas typique du rebrand : Dyness est distribué chez Rexel via APS Altenergy, mais la référence est passée OBSOLETE (relevé 08/12/2026). Le stock résiduel peut encore être vendu en déstockage — à négocier, mais pas de réapprovisionnement.",
+        "offres": [
+          {
+            "fournisseur": "Rexel",
+            "url": "https://www.rexel.fr/frx/p/75070527",
+            "sku": "75070527",
+            "reference_fournisseur": "AWYDYNESS5KW $0426 $P",
+            "prix_eur": null,
+            "type_prix": "sur_devis",
+            "compte_pro_requis": true,
+            "disponibilite": "obsolete",
+            "date_releve": "2026-12-08",
+            "note": "Référence catalogue Rexel (statut OBSOLETE, marque APS Altenergy). Vérifier la disponibilité réelle et le prix pro avant commande.",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-dyness-dl5-0c-basse-tension/",
+            "sku": "",
+            "prix_eur": 783.02,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Version standard : 783,02 € TTC affichés (JSON-LD, InStock).",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-dyness-dl5-0c-pro-basse-tension/",
+            "sku": "",
+            "prix_eur": 870.24,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Version DL5.0C Pro : 870,24 € TTC affichés. Écart de ~87 € TTC entre standard et Pro.",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Référence Rexel 75070527 (OBSOLETE, marque APS Altenergy / Dyness) : stock résiduel en déstockage, prix pro sur devis (compte Rexel requis)."
+      }
+    },
+    {
+      "id": "rack_zyc_simpo_5000",
+      "brand": "ZYC Energy",
+      "model": "SIMPO 5000",
+      "name": "ZYC Energy SIMPO 5000 — rack 3 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 95,
+      "energy_usable_kwh": 4.86,
+      "charge_current_max_a": 100,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 120,
+      "peak_duration_s": 15,
+      "width_mm": 440,
+      "depth_mm": 480,
+      "height_mm": 134,
+      "rack_u": 3.0,
+      "mass_kg": 44.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 580,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3 U · 44 kg · max 16 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "DOD 95 % : 4,86 kWh utiles, le plus haut niveau utile des modules 5,12 kWh.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Aucun distributeur FR identifié pour ZYC. Seule offre UE : revendeur espagnol, prix HT/TTC non désambiguïsé → confiance basse. Pour un achat récurrent, passer par un importateur FR ou demander un devis direct ZYC.",
+        "offres": [
+          {
+            "fournisseur": "FV Componentes (ES)",
+            "url": "https://fvcomponentes.com/fr/produit/batterie-zyc-simpo-5000/",
+            "sku": "",
+            "prix_eur": 1118.64,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix JSON-LD 1 118,64 € (availability InStock), page FR d'un revendeur espagnol. Devise EUR confirmée, mais la TVA appliquée (espagnole 21 % ?) et les frais de livraison FR ne sont pas affichés sur la fiche : traiter comme indicatif.",
+            "confiance": "basse"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_deye_se_g51_pro_b",
+      "brand": "Deye",
+      "model": "SE-G5.1 Pro-B",
+      "name": "Deye SE-G5.1 Pro-B — rack 3 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 50,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 150,
+      "peak_duration_s": 120,
+      "width_mm": 440,
+      "depth_mm": 540,
+      "height_mm": 133,
+      "rack_u": 3.0,
+      "mass_kg": 44.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible CAN",
+      "victron_cable": null,
+      "max_parallel": 64,
+      "bay_depth_min_mm": 640,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; compatibilité Victron/Deye annoncée, à valider au paramétrage DVCC.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3 U · 44 kg · max 64 modules en parallèle · Victron : Compatible CAN.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Charge limitée à 50 A contre 100 A en décharge : asymétrie à intégrer au dimensionnement.",
+        "Profondeur 540 mm + 100 mm de dégagement = 640 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Prix FR correct (~808 € TTC) chez Frexolaire. Avel Heol et Wattuneed ne listent que la gamme Deye SE-F (16 kWh) et SE-F16 Max, pas la SE-G5.1.",
+        "offres": [
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-deye-se-g5-1-pro-b-5-12-kwh/",
+            "sku": "",
+            "prix_eur": 808.5,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché 808,50 € TTC (JSON-LD, InStock). Prix public ; HT non affiché (≈674 € calculé).",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Anysolars",
+            "url": "https://anysolars.com/products/batterie-deye-lithium-5-12kwh-se-g5-1pro-b",
+            "sku": "",
+            "prix_eur": null,
+            "type_prix": "sur_devis",
+            "compte_pro_requis": false,
+            "disponibilite": "inconnu",
+            "date_releve": "2026-12-08",
+            "note": "Fiche produit existante mais le site a renvoyé HTTP 429 (rate limit) à chaque tentative de relevé : prix non lu, donc non reporté. À revérifier manuellement.",
+            "confiance": "basse"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_deye_rw_m53_pro",
+      "brand": "Deye",
+      "model": "RW-M5.3-Pro",
+      "name": "Deye RW-M5.3-Pro — rack 3 U 51,2 V 5,32 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 104,
+      "energy_kwh": 5.32,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.79,
+      "charge_current_max_a": 50,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 150,
+      "peak_duration_s": 120,
+      "width_mm": 440,
+      "depth_mm": 560,
+      "height_mm": 133,
+      "rack_u": 3.0,
+      "mass_kg": 45.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible CAN",
+      "victron_cable": null,
+      "max_parallel": 32,
+      "bay_depth_min_mm": 660,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; compatibilité Victron/Deye annoncée, à valider au paramétrage DVCC.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3 U · 45 kg · max 32 modules en parallèle · Victron : Compatible CAN.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "104 Ah / 5,32 kWh : capacité légèrement supérieure à la série 5.1.",
+        "Profondeur 560 mm + 100 mm de dégagement = 660 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Non listée chez les distributeurs FR au 08/12/2026 (la SE-G5.1 Pro-B l'est)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Non trouvée. Les distributeurs FR listent la SE-G5.1 Pro-B (5,12 kWh) mais pas la RW-M5.3-Pro (5,32 kWh). Modèle probablement hors gamme FR / à importer. Vérifications : Aucun produit Deye chez Rexel FR (0 résultat sur « Deye », « Deye batterie », « RW-M5.3 »).",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_byd_lvl_15_4",
+      "brand": "BYD",
+      "model": "Battery-Box LVL 15.4",
+      "name": "BYD Battery-Box LVL 15.4 — armoire 51,2 V 15,36 kWh",
+      "family": "Armoire 51,2 V (16S)",
+      "form": "armoire",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 300,
+      "energy_kwh": 15.36,
+      "dod_pct": 95,
+      "energy_usable_kwh": 14.59,
+      "charge_current_max_a": 250,
+      "discharge_current_max_a": 250,
+      "peak_current_a": 375,
+      "peak_duration_s": 5,
+      "width_mm": 500,
+      "depth_mm": 575,
+      "height_mm": 650,
+      "rack_u": null,
+      "mass_kg": 164.0,
+      "bus_protocols": [
+        "CAN"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 64,
+      "bay_depth_min_mm": 675,
+      "modules_min_5kva": 1,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · armoire · 164 kg · max 64 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Armoire complète avec BMU : vérifier la compatibilité onduleur avant commande.",
+        "164 kg : manutention et ancrage au sol obligatoires.",
+        "Profondeur 575 mm + 100 mm de dégagement = 675 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "250 A continu : 1 module suffit pour un onduleur 5 kVA (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Armoire complète (BMU + modules) à ~6 204 € TTC. Rexel ne référence pas BYD (la seule occurrence « BYD » du moteur est une batterie plomb R.Stahl sans rapport).",
+        "offres": [
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-byd-battery-box-premium-lvl-15-4/",
+            "sku": "",
+            "prix_eur": 6203.84,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché 6 203,84 € TTC (JSON-LD, InStock) pour l'armoire 15,36 kWh. Soit ≈404 €/kWh TTC — cohérent avec un produit BYD haut de gamme. HT non affiché.",
+            "confiance": "haute"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_byd_premium_lvs",
+      "brand": "BYD",
+      "model": "Battery-Box Premium LVS",
+      "name": "BYD Battery-Box Premium LVS (1 module) — empilable 51,2 V 3,84 kWh",
+      "family": "Empilable 51,2 V (16S)",
+      "form": "empilable",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 75,
+      "energy_kwh": 3.84,
+      "dod_pct": 95,
+      "energy_usable_kwh": 3.65,
+      "charge_current_max_a": 65,
+      "discharge_current_max_a": 65,
+      "peak_current_a": 90,
+      "peak_duration_s": 5,
+      "width_mm": 650,
+      "depth_mm": 298,
+      "height_mm": 233,
+      "rack_u": null,
+      "mass_kg": 45.0,
+      "bus_protocols": [
+        "CAN"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 64,
+      "bay_depth_min_mm": 398,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · empilable · 45 kg · max 64 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Empilable 1 à 6 modules par tour (assemblage modulaire).",
+        "Largeur 650 mm : hors châssis 19\", montage mural ou au sol.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Statut partiel car la config « 1 module » n'est pas identifiée sans ambiguïté chez Frexolaire, et le prix Avel Heol ne couvre que le module nu. Prévoir BMU + socle en plus (~à chiffrer).",
+        "offres": [
+          {
+            "fournisseur": "Avel Heol",
+            "url": "https://avelheol.fr/batteries-solaires-lithium/1174-byd-module-batterie-solaire-lithium-b-box-premium-lvs-4-0.html",
+            "sku": "",
+            "prix_eur": 1010.0,
+            "type_prix": "HT",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Module d'extension LVS 4.0 (4 kWh) seul : price_tax_exc=1 010,00 € / price_tax_inc=1 212,00 €. ATTENTION : c'est un module additionnel, pas un système complet (il manque BMU + socle).",
+            "confiance": "haute"
+          },
+          {
+            "fournisseur": "Frexolaire",
+            "url": "https://www.frexolaire.com/produits/batterie-byd-battery-box-premium-lvs/",
+            "sku": "",
+            "prix_eur": 3725.99,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Page « système LVS 4 à 24 kWh » avec 4 paliers de prix JSON-LD : 3 725,99 / 4 835,38 / 5 944,78 / 7 054,16 € TTC. Le palier 3 725,99 € correspond vraisemblablement à la config 1 module (3,84 kWh) avec BMU + socle, mais l'association exacte palier↔config n'est pas explicite sur la page : à faire confirmer par devis.",
+            "confiance": "moyenne"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_freedom_won_etower_5kwh",
+      "brand": "Freedom Won",
+      "model": "eTower 5kWh",
+      "name": "Freedom Won eTower 5kWh — rack 4 U 52 V 5,20 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 52.0,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.2,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.68,
+      "charge_current_max_a": 75,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 150,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 485,
+      "height_mm": 175,
+      "rack_u": 4.0,
+      "mass_kg": 45.0,
+      "bus_protocols": [
+        "CAN"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 585,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 4 U · 45 kg · max 16 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (52,0 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Tension nominale 52,0 V (16S) : rester dans la fenêtre 48,0–56,8 V.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Aucun revendeur FR/UE identifié au 08/12/2026 (distribution Benelux / Scandinavie / Afrique du Sud)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Aucune offre FR/UE identifiée. Marque distribuée surtout au Benelux/Scandinavie et en Afrique du Sud ; pas de revendeur FR trouvé. Vérifications : « Freedom Won » : 0 résultat chez Rexel FR.",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_bmz_hyperion_ess_x",
+      "brand": "BMZ",
+      "model": "Hyperion / ESS X",
+      "name": "BMZ Hyperion / ESS X — rack 3 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 50,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 120,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 420,
+      "height_mm": 133,
+      "rack_u": 3.0,
+      "mass_kg": 43.0,
+      "bus_protocols": [
+        "CAN"
+      ],
+      "victron_compat": "Officielle",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 520,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN constructeur. Victron : DVCC conseillé, câble CAN selon manuel.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3 U · 43 kg · max 16 modules en parallèle · Victron : Officielle.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Gamme vendue sous deux appellations (Hyperion / ESS X) selon la finition.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Gamme rack non listée chez les distributeurs FR interrogés au 08/12/2026."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Aucune offre. BMZ Group (allemand) a recentré son activité sur les systèmes C&I et l'après-vente ; la gamme rack Hyperion/ESS X n'apparaît plus chez les distributeurs FR interrogés. Vérifications : « BMZ » : 0 résultat chez Rexel FR.",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_felicity_lpba48100_rm",
+      "brand": "Felicity Solar",
+      "model": "LPBA48100-RM",
+      "name": "Felicity Solar LPBA48100-RM — rack 3,5 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 60,
+      "discharge_current_max_a": 80,
+      "peak_current_a": 100,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 460,
+      "height_mm": 155,
+      "rack_u": 3.5,
+      "mass_kg": 43.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible Pylontech",
+      "victron_cable": "VE.Can to CAN-bus BMS Type A (à valider)",
+      "max_parallel": 12,
+      "bay_depth_min_mm": 560,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; profil CAN type Pylontech. Victron : câble Type A à valider.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3.5 U · 43 kg · max 12 modules en parallèle · Victron : Compatible Pylontech.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Profil CAN de type Pylontech annoncé par le fabricant.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "documente",
+        "updated_at": "2026-12-08",
+        "note": "Statut partiel : la référence exacte -RM n'a pas été trouvée ; seule la -OL (IP65, non rack) est listée. Ne pas substituer sans validation technique (encombrement et fixation différents).",
+        "offres": [
+          {
+            "fournisseur": "Solarbex",
+            "url": "https://solarbex.com/fr/produit/batterie-lithium-felicity-lpba48100-ol-512-kwh-512-v-ip65/",
+            "sku": "",
+            "prix_eur": 747.0,
+            "type_prix": "TTC",
+            "compte_pro_requis": false,
+            "disponibilite": "en stock",
+            "date_releve": "2026-12-08",
+            "note": "Variante LPBA48100-**OL** (IP65) et non -RM : 747,00 € affichés (meta product:price:amount=747.00, page FR d'un revendeur espagnol, TVA/livraison FR à confirmer). La -RM (rack 19 pouces) n'est pas la référence listée.",
+            "confiance": "basse"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      },
+      "verification": "Relevé terrain 08/12/2026 : seule la variante LPBA48100-OL (IP65, non rack) est listée chez les revendeurs interrogés. La -RM rack 19\" n'a pas été trouvée : ne pas substituer sans validation technique (encombrement et fixation différents)."
+    },
+    {
+      "id": "rack_basengreen_br_rm_48v100ah",
+      "brand": "Basengreen",
+      "model": "BR-RM-48V100AH",
+      "name": "Basengreen BR-RM-48V100AH — rack 3 U 51,2 V 5,12 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 100,
+      "energy_kwh": 5.12,
+      "dod_pct": 90,
+      "energy_usable_kwh": 4.61,
+      "charge_current_max_a": 100,
+      "discharge_current_max_a": 100,
+      "peak_current_a": 120,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 480,
+      "height_mm": 133,
+      "rack_u": 3.0,
+      "mass_kg": 43.5,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible Victron/Deye",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 580,
+      "modules_min_5kva": 2,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; compatibilité Victron/Deye annoncée, à valider au paramétrage DVCC.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 3 U · 43.5 kg · max 16 modules en parallèle · Victron : Compatible Victron/Deye.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Compatibilité Victron/Deye annoncée : valider le profil CAN dans DVCC.",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "≥ 2 modules en parallèle pour soutenir un onduleur 5 kVA à 112 A (règle §2.2).",
+        "Vente directe fabricant sans réseau FR identifié au 08/12/2026 ; vigilance garantie / SAV."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "a_documenter",
+        "updated_at": "2026-12-08",
+        "note": "Aucune offre. Basengreen vend essentiellement en direct (site propre, AliExpress) sans réseau de distribution FR identifié. Vendeur hors circuit pro FR → vigilance garantie/SAV. Vérifications : « Basengreen » : 0 résultat chez Rexel FR.",
+        "offres": [],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      }
+    },
+    {
+      "id": "rack_gobel_gp_sr1_pc200",
+      "brand": "Gobel Power",
+      "model": "GP-SR1-PC200",
+      "name": "Gobel Power GP-SR1-PC200 — rack 5 U 51,2 V 10,24 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 200,
+      "energy_kwh": 10.24,
+      "dod_pct": 90,
+      "energy_usable_kwh": 9.22,
+      "charge_current_max_a": 150,
+      "discharge_current_max_a": 150,
+      "peak_current_a": 200,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 580,
+      "height_mm": 222,
+      "rack_u": 5.0,
+      "mass_kg": 84.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible Victron/Deye",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 680,
+      "modules_min_5kva": 1,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; compatibilité Victron/Deye annoncée, à valider au paramétrage DVCC.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 5 U · 84 kg · max 16 modules en parallèle · Victron : Compatible Victron/Deye.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "84 kg : soutien mécanique latéral impératif.",
+        "Profondeur 580 mm + 100 mm de dégagement = 680 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "150 A continu : 1 module suffit pour un onduleur 5 kVA (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "partiel",
+        "updated_at": "2026-12-08",
+        "note": "Vente directe uniquement (aucun revendeur FR). Prix à demander en EUR avec transport et droits. Capacité réelle 15 kWh ≠ 10,24 kWh annoncés dans la base technique → corriger la fiche produit.",
+        "offres": [
+          {
+            "fournisseur": "Gobel Power (direct)",
+            "url": "https://www.gobelpower.com/gobel-power-gpsr1pc200-standard-51-2v-280ah-15kwh-lifepo4-server-rack-battery_p107.html",
+            "sku": "",
+            "prix_eur": null,
+            "type_prix": "sur_devis",
+            "compte_pro_requis": false,
+            "disponibilite": "inconnu",
+            "date_releve": "2026-12-08",
+            "note": "Prix affiché sur le site : 1 996 (JSON-LD). Devise NON confirmée : le store affiche majoritairement des « $ » (USD par défaut) et quelques « € »/« EUR » (sélecteur de devise). Je ne reporte donc aucun prix EUR. DISCREPANCE PRODUIT : le GP-SR1-PC200 vendu est 51,2 V / 280 Ah / 15 kWh — « PC200 » désigne le BMS 200 A, pas 200 Ah/10,24 kWh.",
+            "confiance": "basse"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      },
+      "verification": "Relevé terrain 08/12/2026 : le GP-SR1-PC200 est vendu 51,2 V / 280 Ah / 15 kWh (« PC200 » désigne le BMS 200 A, pas 200 Ah). La capacité 200 Ah / 10,24 kWh de la base technique initiale est à confirmer auprès du fabricant."
+    },
+    {
+      "id": "rack_gobel_gp_sr1_pc300",
+      "brand": "Gobel Power",
+      "model": "GP-SR1-PC300",
+      "name": "Gobel Power GP-SR1-PC300 — rack 6 U 51,2 V 14,3–16,1 kWh",
+      "family": "Rack 19\" 51,2 V (16S)",
+      "form": "module rack",
+      "chemistry": "LFP",
+      "topology": "16S",
+      "voltage_nominal_v": 51.2,
+      "voltage_min_v": 48.0,
+      "voltage_max_v": 56.8,
+      "absorption_voltage_v": [
+        55.2,
+        56.8
+      ],
+      "cutoff_voltage_v": [
+        48.0,
+        48.0
+      ],
+      "capacity_ah": 280,
+      "energy_kwh": 14.3,
+      "dod_pct": 90,
+      "energy_usable_kwh": 12.87,
+      "charge_current_max_a": 200,
+      "discharge_current_max_a": 200,
+      "peak_current_a": 250,
+      "peak_duration_s": 15,
+      "width_mm": 442,
+      "depth_mm": 680,
+      "height_mm": 266,
+      "rack_u": 6.0,
+      "mass_kg": 115.0,
+      "bus_protocols": [
+        "CAN",
+        "RS485"
+      ],
+      "victron_compat": "Compatible Victron/Deye",
+      "victron_cable": null,
+      "max_parallel": 16,
+      "bay_depth_min_mm": 780,
+      "modules_min_5kva": 1,
+      "charger": "Absorption 55.2–56.8 V ; coupure basse 48.0–48.0 V.",
+      "inverter": "Victron MultiPlus-II 48/3000 ou 48/5000 (plage 38–66 V) ; onduleur hybride 48 V compatible CAN.",
+      "bms_recommendation": "BMS intégré ; compatibilité Victron/Deye annoncée, à valider au paramétrage DVCC.",
+      "protection": "Fusible MEGA 80 V DC par module ; dès 3–4 modules ou > 100 A : 2 paires de câbles de longueur strictement identique vers un jeu de barres commun (ex. Lynx Distributor).",
+      "verdict": "16S · module rack 6 U · 115 kg · max 16 modules en parallèle · Victron : Compatible Victron/Deye.",
+      "battery_emulator": "Non nécessaire (BMS intégré CAN/RS485).",
+      "notes": [
+        "Topologie 16S (51,2 V) : ne jamais associer en parallèle un module 15S sur le même bus DC.",
+        "Capacité variable 280–314 Ah : valeurs retenues = borne basse 280 Ah / 14,3 kWh.",
+        "115 kg : soutien mécanique latéral et ventilation renforcée.",
+        "Profondeur 680 mm + 100 mm de dégagement = 780 mm : baie 800 mm requise (une baie 600 mm n'accepte que ≤ 500 mm).",
+        "Masse > 25 kg : glissières ou cornières de support latérales obligatoires.",
+        "200 A continu : 1 module suffit pour un onduleur 5 kVA (règle §2.2)."
+      ],
+      "source": "rack",
+      "price_tax": "HT",
+      "sourcing": {
+        "status": "partiel",
+        "updated_at": "2026-12-08",
+        "note": "Vente directe. Le modèle catalogue actuel s'appelle GP-SR1-PC314 (314 Ah / 16 kWh), cohérent avec la fourchette 280-314 Ah de la base technique. Prix EUR à confirmer.",
+        "offres": [
+          {
+            "fournisseur": "Gobel Power (direct)",
+            "url": "https://www.gobelpower.com/gobel-power-gpsr1pc314-standard-51-2v-314ah-16kwh-lifepo4-server-rack-battery_p297.html",
+            "sku": "",
+            "prix_eur": null,
+            "type_prix": "sur_devis",
+            "compte_pro_requis": false,
+            "disponibilite": "inconnu",
+            "date_releve": "2026-12-08",
+            "note": "Référence « PC314 » (314 Ah / 16 kWh) = équivalent PC300 de la base technique. Prix affiché 2 280 (JSON-LD), devise non confirmée (USD/EUR). Aucun prix EUR fiable → sur devis.",
+            "confiance": "basse"
+          }
+        ],
+        "date_releve": "2026-12-08",
+        "note_rexel": "Non référencé chez Rexel FR au 08/12/2026 (catégorie stockage PV M2_140504) : voir les équivalents MadEnR / APstorage en §3.2 de la documentation."
+      },
+      "capacity_ah_range": [
+        280,
+        314
+      ],
+      "energy_kwh_range": [
+        14.3,
+        16.1
+      ],
+      "energy_usable_kwh_range": [
+        12.87,
+        14.49
+      ],
+      "verification": "Relevé terrain 08/12/2026 : la référence est vendue sous l'appellation GP-SR1-PC314 (314 Ah / 16 kWh). La fourchette 280–314 Ah / 14,3–16,1 kWh de la base technique reste cohérente, mais l'appellation « PC300 » n'est plus utilisée par le fabricant."
+    }
+  ],
+  "rexel": {
+    "releve": "2026-12-08",
+    "categorie_stockage": "M2_140504 — 63 références de stockage, relevé du 08/12/2026",
+    "statut": "Aucune des 20 références en marque propre Rexel. Le seul Dyness (DL5.0C, SKU 75070527) est OBSOLETE (déstockage).",
+    "note_prix": "Rexel n'expose aucun prix public (API sans champ tarifaire, fiche avec « Connectez-vous pour voir vos prix »). Tout chiffrage entreprise passe par le compte pro ou l'agence.",
+    "couverture": 0,
+    "equivalents": [
+      {
+        "nom": "Batterie LFP MadEnR 51,2 V 100 Ah NG (5,12 kWh)",
+        "sku": "74574961",
+        "url": "https://www.rexel.fr/frx/p/74574961",
+        "statut": "ACTIVE",
+        "note": "Équivalent rack 48/51,2 V le plus proche distribué en marque propre Rexel (MadEnR). Prix pro masqué sans compte."
+      },
+      {
+        "nom": "APstorage Batterie 51,2 V 5,12 kWh (APS Altenergy)",
+        "sku": "75070529",
+        "url": "https://www.rexel.fr/frx/p/75070529",
+        "statut": "ACTIVE",
+        "note": "Batterie basse tension 5,12 kWh compatible convertisseurs APsystems ; en stock selon la fiche Rexel."
+      },
+      {
+        "nom": "APstorage Batterie 51,2 V 10 kWh (APS Altenergy)",
+        "sku": "75552501",
+        "url": "https://www.rexel.fr/frx/p/75552501",
+        "statut": "ACTIVE",
+        "note": "Version 10 kWh du même bloc basse tension APsystems ; prix pro masqué sans compte."
+      }
+    ]
+  },
+  "sourcing_caveat": "Recherche du 08/12/2026. Sites inaccessibles depuis l'environnement de recherche (DNS bloqué / 403 / anti-bot) : 123batterie.fr, Oscaro Power, NKON, Levac Solar, Blue Solar, Reestart Solar. Leur offre n'est pas absente du marché : elle n'a pas pu être vérifiée. Aucun prix n'est extrapolé ; un prix TTC public n'est pas un prix entreprise."
+}

@@ -27,10 +27,14 @@ Item {
     property real lineLat2: 0
     property real lineLon2: 0
     property bool showPin: true
+    /** true : le lieu est figé (pas de drag du pin ni de clic pour le déplacer). */
+    property bool lockLocation: false
 
     signal locationChanged(real lat, real lon)
     signal zoomChangedByUser(real z)
     signal roofLineChanged(real lat1, real lon1, real lat2, real lon2)
+    /** Émis uniquement au lâcher (fin de tracé), pas pendant le glisser. */
+    signal roofLineCommitted(real lat1, real lon1, real lat2, real lon2)
 
     readonly property int tileZoom: Math.max(0, Math.min(19, Math.floor(zoom)))
     readonly property real zoomScale: Math.pow(2, zoom - tileZoom)
@@ -226,7 +230,8 @@ Item {
                 if (root.interactionMode === "line")
                     return pressed ? Qt.CrossCursor : Qt.CrossCursor
                 return pressed ? Qt.ClosedHandCursor
-                       : (root.nearPin(mouseX, mouseY) ? Qt.PointingHandCursor : Qt.OpenHandCursor)
+                       : ((!root.lockLocation && root.showPin && root.nearPin(mouseX, mouseY))
+                          ? Qt.PointingHandCursor : Qt.OpenHandCursor)
             }
             property string mode: "pan"
             property real lastX: 0
@@ -255,7 +260,7 @@ Item {
                     root.hasLine = true
                     lineOverlay.requestPaint()
                 } else {
-                    mode = root.nearPin(mouse.x, mouse.y) ? "pin" : "pan"
+                    mode = (!root.lockLocation && root.nearPin(mouse.x, mouse.y)) ? "pin" : "pan"
                 }
             }
             onReleased: (mouse) => {
@@ -271,6 +276,8 @@ Item {
                         root.hasLine = true
                         root.roofLineChanged(root.lineLat1, root.lineLon1,
                                              root.lineLat2, root.lineLon2)
+                        root.roofLineCommitted(root.lineLat1, root.lineLon1,
+                                               root.lineLat2, root.lineLon2)
                         lineOverlay.requestPaint()
                     }
                     drawing = false
@@ -308,6 +315,7 @@ Item {
             }
             onClicked: (mouse) => {
                 if (root.interactionMode === "line") return
+                if (root.lockLocation) return
                 if (moved || mode === "pin") return
                 const ll = root.screenToLatLon(mouse.x, mouse.y)
                 root.setLocation(ll.lat, ll.lon, false)

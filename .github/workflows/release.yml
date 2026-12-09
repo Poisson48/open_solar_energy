@@ -23,13 +23,17 @@ jobs:
       ref: ${{ steps.v.outputs.ref }}
     steps:
       - id: pick
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            REF="${{ inputs.tag }}"
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            REF="$INPUT_TAG"
           else
-            REF="${GITHUB_REF_NAME}"
+            REF="$GITHUB_REF_NAME"
           fi
           REF="${REF#refs/tags/}"
+          [[ "$REF" =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]] || exit 1
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
@@ -64,6 +68,7 @@ jobs:
     with:
       version_name: ${{ needs.version.outputs.name }}
 
+  # Une release publique doit contenir les deux paquets et leurs signatures.
   publish:
     needs: [version, apk, appimage]
     runs-on: ubuntu-latest
@@ -90,15 +95,31 @@ jobs:
         with:
           pattern: opensolarenergy-*
           merge-multiple: true
+          if-no-files-found: warn
       - name: Renommer APK
         run: mv opensolarenergy-arm64.apk "opensolarenergy-${TAG}-arm64.apk"
+      - name: Signer et vérifier chaque paquet
+        env:
+          OSE_UPDATE_SIGNING_KEY: ${{ secrets.OSE_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          : "${OSE_UPDATE_SIGNING_KEY:?Secret de signature Ed25519 manquant}"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$OSE_UPDATE_SIGNING_KEY" > "$key"
+          unset OSE_UPDATE_SIGNING_KEY
+          version="${TAG#v}"
+          bash scripts/update-signature.sh sign "$version" "opensolarenergy-${TAG}-arm64.apk" "$key"
+          appimage="OpenSolarEnergy-${version}-x86_64.AppImage"
+          bash scripts/update-signature.sh sign "$version" "$appimage" "$key"
       - name: Publier Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="opensolarenergy-${TAG}-arm64.apk"
-          APPIMAGE="$(ls OpenSolarEnergy-*-x86_64.AppImage 2>/dev/null | head -1)"
-          [ -n "$APPIMAGE" ] || { echo "AppImage introuvable" >&2; exit 1; }
+          APPIMAGE="OpenSolarEnergy-${TAG#v}-x86_64.AppImage"
+          # Nom publié : OpenSolarEnergy-*-x86_64.AppImage
           [ -f "$APK" ] || { echo "APK introuvable : $APK" >&2; exit 1; }
           {
             printf '%s\n\n' "$NOTES"
@@ -114,15 +135,19 @@ jobs:
           L'AppImage Qt est le binaire desktop recommandé à partir de v2.0.0.
           EOF
           } > notes.md
+          FILES=("$APK" "$APK.sig" "$APPIMAGE" "$APPIMAGE.sig")
+          for file in "${FILES[@]}"; do
+            [[ -f "$file" ]] || { echo "::error::Paquet ou signature manquante : $file"; exit 1; }
+          done
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$APPIMAGE" \
+            gh release upload "$TAG" "${FILES[@]}" \
               --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Open Solar Energy $TAG" \
               --notes-file notes.md
           else
-            gh release create "$TAG" "$APK" "$APPIMAGE" \
+            gh release create "$TAG" "${FILES[@]}" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Open Solar Energy $TAG" \
               --notes-file notes.md

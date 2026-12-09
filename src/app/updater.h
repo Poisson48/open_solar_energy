@@ -25,6 +25,7 @@ class Updater : public QObject {
     Q_PROPERTY(bool downloading READ downloading NOTIFY stateChanged)
     Q_PROPERTY(bool readyToInstall READ readyToInstall NOTIFY stateChanged)
     Q_PROPERTY(bool checking READ checking NOTIFY stateChanged)
+    Q_PROPERTY(bool failed READ failed NOTIFY stateChanged)
     Q_PROPERTY(bool canInstall READ canInstall CONSTANT)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
 
@@ -48,6 +49,7 @@ public:
     bool downloading() const { return m_state == Downloading; }
     bool readyToInstall() const { return m_state == Ready; }
     bool checking() const { return m_state == Checking; }
+    bool failed() const { return m_state == Failed; }
     QString statusMessage() const { return m_statusMessage; }
 
     static bool isNewer(const QString& candidate, const QString& current);
@@ -60,6 +62,8 @@ public:
     Q_INVOKABLE void startUpdate();
     Q_INVOKABLE void download();
     Q_INVOKABLE void install();
+    // Appelé après la barrière asynchrone de sauvegarde et d'historique.
+    Q_INVOKABLE void installAfterSave();
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void acknowledgeNotes();
     /** À appeler périodiquement (Timer QML) pour remonter le statut PackageInstaller. */
@@ -70,12 +74,15 @@ signals:
     void progressChanged();
     void changelogChanged();
     void statusMessageChanged();
+    void installRequested();
 
 private:
     void setState(State s);
     void setStatusMessage(const QString& msg);
     void rebuildDerivedNotes();
     void startApkDownload(const QUrl& url, bool apiAsset);
+    void verifyDownloadedPackage(qint64 size);
+    bool discardUnverifiedPackage();
     bool installDownloadedPackage();
     QString packageSuffix() const;
     static QString formatEntries(const QVariantList& entries);
@@ -89,6 +96,9 @@ private:
     QVariantList m_changelog;
     QString m_apkUrl;
     QString m_apkApiUrl;   // fallback api.github.com/.../assets/ID
+    QString m_assetName;
+    QString m_signatureUrl;
+    QByteArray m_packageSignature;
     QString m_releaseUrl;
     QString m_apkPath;
     QString m_statusMessage;
